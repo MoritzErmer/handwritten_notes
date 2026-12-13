@@ -13,6 +13,29 @@ use std::collections::HashSet;
 use std::time::{Duration, Instant};
 use tracing::trace;
 
+/// A stylus input that was detected, shown in the settings to help with setting up the pen buttons.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DetectedPenInput {
+    Tip,
+    /// The eraser tool, reported for the eraser end of a pen, and on Windows usually also for the upper pen button.
+    Eraser,
+    /// A pen button reported as gdk button.
+    Button(u32),
+}
+
+thread_local! {
+    static LAST_PEN_INPUT: std::cell::Cell<Option<DetectedPenInput>> = const { std::cell::Cell::new(None) };
+}
+
+/// The most recently detected stylus input.
+pub(crate) fn last_detected_pen_input() -> Option<DetectedPenInput> {
+    LAST_PEN_INPUT.with(|c| c.get())
+}
+
+fn record_pen_input(input: DetectedPenInput) {
+    LAST_PEN_INPUT.with(|c| c.set(Some(input)));
+}
+
 /// Handles a pointer controller event.
 ///
 /// Returns:
@@ -85,6 +108,13 @@ pub(crate) fn handle_pointer_controller_event(
             trace!("canvas event ButtonPress - gdk_button: {gdk_button}, is_stylus: {is_stylus}");
 
             if is_stylus {
+                let eraser_tool = retrieve_pen_mode(event) == Some(PenMode::Eraser);
+                record_pen_input(match gdk_button {
+                    _ if eraser_tool => DetectedPenInput::Eraser,
+                    gdk::BUTTON_PRIMARY => DetectedPenInput::Tip,
+                    button => DetectedPenInput::Button(button),
+                });
+
                 if gdk_button == gdk::BUTTON_PRIMARY
                     || gdk_button == gdk::BUTTON_SECONDARY
                     || gdk_button == gdk::BUTTON_MIDDLE

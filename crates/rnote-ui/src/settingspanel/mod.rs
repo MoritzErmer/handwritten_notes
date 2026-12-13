@@ -137,6 +137,10 @@ mod imp {
         pub(crate) lock_pen_mode: TemplateChild<RnPenModeRow>,
         #[template_child]
         pub(crate) lock_eraser_mode: TemplateChild<RnPenModeRow>,
+        #[template_child]
+        pub(crate) pen_input_detect_row: TemplateChild<adw::ActionRow>,
+        #[template_child]
+        pub(crate) pen_input_detect_label: TemplateChild<gtk4::Label>,
     }
 
     #[glib::object_subclass]
@@ -562,6 +566,52 @@ impl RnSettingsPanel {
         self.setup_format(appwindow);
         self.setup_doc(appwindow);
         self.setup_shortcuts(appwindow);
+        self.setup_pen_input_detection();
+    }
+
+    /// Shows which pen input was detected last, so that the pen buttons can be matched with the settings.
+    ///
+    /// Pen drivers report buttons differently. On Windows (Windows Ink), the lower pen button is usually reported
+    /// as the stylus primary button, while the upper button is reported as an eraser, not as the secondary button.
+    fn setup_pen_input_detection(&self) {
+        let imp = self.imp();
+
+        #[cfg(target_os = "windows")]
+        {
+            imp.penshortcut_stylus_button_primary_row
+                .set_subtitle(&gettext(
+                    "Set the action for the lower pen button,\nwhile the pen touches the screen",
+                ));
+            imp.penshortcut_stylus_button_secondary_row.set_subtitle(&gettext(
+                "On Windows most pens report their upper button as eraser.\nIts tool is set with “Tool for the eraser action” below",
+            ));
+            imp.lock_eraser_mode.set_title(&gettext(
+                "Tool for the eraser action and the upper pen button",
+            ));
+        }
+
+        let label = imp.pen_input_detect_label.get();
+        let mut last = None;
+        glib::timeout_add_local(
+            std::time::Duration::from_millis(250),
+            clone!(
+                #[weak]
+                label,
+                #[upgrade_or]
+                glib::ControlFlow::Break,
+                move || {
+                    if !label.is_mapped() {
+                        return glib::ControlFlow::Continue;
+                    }
+                    let current = crate::canvas::last_detected_pen_input();
+                    if current != last {
+                        last = current;
+                        label.set_label(&describe_pen_input(current));
+                    }
+                    glib::ControlFlow::Continue
+                }
+            ),
+        );
     }
 
     fn setup_general(&self, appwindow: &RnAppWindow) {
@@ -1616,5 +1666,23 @@ fn cursors_list_to_display_name(icon_name: &str) -> String {
         "cursor-beam-medium" => pgettext("a cursor type", "Beam (Medium)"),
         "cursor-beam-large" => pgettext("a cursor type", "Beam (Large)"),
         _ => unimplemented!(),
+    }
+}
+
+fn describe_pen_input(input: Option<crate::canvas::DetectedPenInput>) -> String {
+    use crate::canvas::DetectedPenInput;
+    match input {
+        None => "–".to_string(),
+        Some(DetectedPenInput::Tip) => gettext("Pen tip"),
+        Some(DetectedPenInput::Eraser) => gettext("Eraser (uses the tool for the eraser action)"),
+        Some(DetectedPenInput::Button(button)) if button == gdk::BUTTON_SECONDARY => {
+            gettext("Stylus primary button")
+        }
+        Some(DetectedPenInput::Button(button)) if button == gdk::BUTTON_MIDDLE => {
+            gettext("Stylus secondary button")
+        }
+        Some(DetectedPenInput::Button(button)) => {
+            gettext("Pen button {} (not supported)").replace("{}", &button.to_string())
+        }
     }
 }

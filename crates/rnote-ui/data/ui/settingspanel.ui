@@ -610,6 +610,24 @@ on a drawing pad</property>
                             <property name="icon-size">large</property>
                           </object>
                         </child>
+                    <child>
+                      <object class="AdwActionRow" id="pen_input_detect_row">
+                        <property name="title" translatable="yes">Detected Pen Input</property>
+                        <property name="subtitle" translatable="yes">Touch the canvas with the pen, holding one of its buttons, to see how it is recognized</property>
+                        <child type="suffix">
+                          <object class="GtkLabel" id="pen_input_detect_label">
+                            <property name="label">–</property>
+                            <property name="wrap">true</property>
+                            <property name="max-width-chars">22</property>
+                            <property name="justify">right</property>
+                            <property name="xalign">1</property>
+                            <style>
+                              <class name="accent"/>
+                            </style>
+                          </object>
+                        </child>
+                      </object>
+                    </child>
                       </object>
                     </child>
                   </object>
