@@ -9,6 +9,7 @@ use num_traits::cast::ToPrimitive;
 use rnote_compose::builders::PenPathBuilderType;
 use rnote_compose::style::PressureCurve;
 use rnote_compose::style::textured::{TexturedDotsDistribution, TexturedOptions};
+use rnote_engine::pens::PenStyle;
 use rnote_engine::pens::pensconfig::BrushConfig;
 use rnote_engine::pens::pensconfig::brushconfig::{BrushStyle, SolidOptions};
 
@@ -42,6 +43,8 @@ mod imp {
         pub(crate) solidstyle_pressure_curves_row: TemplateChild<adw::ComboRow>,
         #[template_child]
         pub(crate) texturedstyle_density_row: TemplateChild<adw::SpinRow>,
+        #[template_child]
+        pub(crate) highlighter_opacity_row: TemplateChild<adw::SpinRow>,
         #[template_child]
         pub(crate) texturedstyle_distribution_row: TemplateChild<adw::ComboRow>,
         #[template_child]
@@ -128,6 +131,15 @@ impl RnBrushPage {
             .brush_config
             .style = brush_style;
         self.stroke_width_picker().deselect_setters();
+        // Keep the toolbar brush / highlighter buttons in sync
+        if let Some(canvas) = appwindow.active_tab_canvas()
+            && canvas.engine_ref().current_pen_style_w_override() == PenStyle::Brush
+        {
+            appwindow
+                .overlays()
+                .penpicker()
+                .set_brush_toggles_active(brush_style);
+        }
 
         match brush_style {
             BrushStyle::Marker => {
@@ -391,6 +403,20 @@ impl RnBrushPage {
                 }
             ));
 
+        // Highlighter opacity
+        imp.highlighter_opacity_row.get().connect_changed(clone!(
+            #[weak]
+            appwindow,
+            move |row| {
+                appwindow
+                    .engine_config()
+                    .write()
+                    .pens_config
+                    .brush_config
+                    .highlighter_opacity = row.value() / 100.0;
+            }
+        ));
+
         // Textured style
         // Density
         imp.texturedstyle_density_row
@@ -449,6 +475,8 @@ impl RnBrushPage {
             .set_value(brush_config.textured_options.density);
         self.set_texturedstyle_distribution_variant(brush_config.textured_options.distribution);
 
+        imp.highlighter_opacity_row
+            .set_value((brush_config.highlighter_opacity * 100.0).round());
         self.set_brush_style(brush_config.style);
         self.set_buildertype(brush_config.builder_type);
 

@@ -9,6 +9,7 @@ use gtk4::{
 };
 use rnote_engine::ext::GdkRGBAExt;
 use rnote_engine::pens::PenStyle;
+use rnote_engine::pens::pensconfig::brushconfig::BrushStyle;
 use std::cell::{Cell, RefCell};
 use tracing::error;
 
@@ -182,12 +183,20 @@ impl RnOverlays {
                         }
                     }
 
-                    // We have a global colorpicker, so we apply it to all styles
-                    appwindow
-                        .engine_config()
-                        .write()
-                        .pens_config
-                        .set_all_stroke_colors(stroke_color);
+                    // We have a global colorpicker, so we apply it to all styles.
+                    // The highlighter keeps its own color: it is only changed while it is active.
+                    let highlighter_active = current_pen_style == PenStyle::Brush
+                        && appwindow.engine_config().read().pens_config.brush_config.style
+                            == BrushStyle::Marker;
+                    let mut engine_config = appwindow.engine_config().write();
+                    if highlighter_active {
+                        engine_config.pens_config.brush_config.marker_options.stroke_color =
+                            Some(stroke_color);
+                    } else {
+                        engine_config
+                            .pens_config
+                            .set_all_stroke_colors_except_highlighter(stroke_color);
+                    }
                 }
             ),
         );

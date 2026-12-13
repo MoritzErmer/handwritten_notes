@@ -53,7 +53,9 @@ impl Default for MarkerOptions {
     fn default() -> Self {
         let mut options = SmoothOptions::default();
         options.pressure_curve = PressureCurve::Const;
-        options.stroke_width = 12.0;
+        options.stroke_width = 16.0;
+        // Classic highlighter yellow. The transparency is applied separately, see `BrushConfig::highlighter_opacity`.
+        options.stroke_color = Some(rnote_compose::Color::new(1.0, 0.92, 0.0, 1.0));
 
         Self(options)
     }
@@ -97,7 +99,7 @@ impl std::ops::DerefMut for SolidOptions {
     }
 }
 
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default, rename = "brush_config")]
 pub struct BrushConfig {
     #[serde(rename = "builder_type")]
@@ -110,11 +112,31 @@ pub struct BrushConfig {
     pub solid_options: SolidOptions,
     #[serde(rename = "textured_options")]
     pub textured_options: TexturedOptions,
+    /// The opacity of highlighter (marker) strokes, between 0.0 and 1.0.
+    ///
+    /// It replaces the alpha of the chosen marker color, so that the highlighter is always translucent and the
+    /// content below stays readable, regardless of the picked color.
+    #[serde(rename = "highlighter_opacity")]
+    pub highlighter_opacity: f64,
+}
+
+impl Default for BrushConfig {
+    fn default() -> Self {
+        Self {
+            builder_type: PenPathBuilderType::default(),
+            style: BrushStyle::default(),
+            marker_options: MarkerOptions::default(),
+            solid_options: SolidOptions::default(),
+            textured_options: TexturedOptions::default(),
+            highlighter_opacity: Self::HIGHLIGHTER_OPACITY_DEFAULT,
+        }
+    }
 }
 
 impl BrushConfig {
     pub const STROKE_WIDTH_MIN: f64 = 0.1;
     pub const STROKE_WIDTH_MAX: f64 = 500.0;
+    pub const HIGHLIGHTER_OPACITY_DEFAULT: f64 = 0.4;
 
     pub(crate) fn layer_for_current_options(&self) -> StrokeLayer {
         match &self.style {
@@ -132,7 +154,16 @@ impl BrushConfig {
     pub(crate) fn style_for_current_options(&self) -> Style {
         match &self.style {
             BrushStyle::Marker => {
-                let MarkerOptions(options) = self.marker_options.clone();
+                let MarkerOptions(mut options) = self.marker_options.clone();
+                let opacity = if self.highlighter_opacity.is_finite() {
+                    self.highlighter_opacity.clamp(0.05, 1.0)
+                } else {
+                    Self::HIGHLIGHTER_OPACITY_DEFAULT
+                };
+                options.stroke_color = options.stroke_color.map(|mut c| {
+                    c.a = opacity;
+                    c
+                });
 
                 Style::Smooth(options)
             }

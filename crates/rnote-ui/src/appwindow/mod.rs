@@ -909,7 +909,10 @@ impl RnAppWindow {
             // Current pen
             match pen_style {
                 PenStyle::Brush => {
-                    self.overlays().penpicker().brush_toggle().set_active(true);
+                    let brush_style = self.engine_config().read().pens_config.brush_config.style;
+                    self.overlays()
+                        .penpicker()
+                        .set_brush_toggles_active(brush_style);
                     self.overlays()
                         .penssidebar()
                         .sidebar_stack()

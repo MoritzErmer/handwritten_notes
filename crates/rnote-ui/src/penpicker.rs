@@ -6,6 +6,7 @@ use gtk4::{
     prelude::*,
     subclass::prelude::*,
 };
+use rnote_engine::pens::pensconfig::brushconfig::BrushStyle;
 use rnote_engine::pens::{PenMode, PenStyle};
 
 mod imp {
@@ -18,6 +19,10 @@ mod imp {
         pub(crate) toolbox: TemplateChild<Box>,
         #[template_child]
         pub(crate) brush_toggle: TemplateChild<ToggleButton>,
+        #[template_child]
+        pub(crate) highlighter_toggle: TemplateChild<ToggleButton>,
+        /// The brush style that is restored when switching from the highlighter back to the brush.
+        pub(crate) last_regular_brush_style: std::cell::Cell<Option<BrushStyle>>,
         #[template_child]
         pub(crate) shaper_toggle: TemplateChild<ToggleButton>,
         #[template_child]
@@ -78,8 +83,24 @@ impl RnPenPicker {
         glib::Object::new()
     }
 
+    #[allow(unused)]
     pub(crate) fn brush_toggle(&self) -> ToggleButton {
         self.imp().brush_toggle.get()
+    }
+
+    #[allow(unused)]
+    pub(crate) fn highlighter_toggle(&self) -> ToggleButton {
+        self.imp().highlighter_toggle.get()
+    }
+
+    /// Activates the brush or the highlighter toggle, depending on the brush style.
+    pub(crate) fn set_brush_toggles_active(&self, brush_style: BrushStyle) {
+        if brush_style == BrushStyle::Marker {
+            self.imp().highlighter_toggle.set_active(true);
+        } else {
+            self.imp().last_regular_brush_style.set(Some(brush_style));
+            self.imp().brush_toggle.set_active(true);
+        }
     }
 
     pub(crate) fn shaper_toggle(&self) -> ToggleButton {
@@ -108,6 +129,20 @@ impl RnPenPicker {
 
     pub(crate) fn redo_button(&self) -> Button {
         self.imp().redo_button.get()
+    }
+
+    fn apply_brush_style(&self, appwindow: &RnAppWindow, brush_style: BrushStyle) {
+        appwindow
+            .engine_config()
+            .write()
+            .pens_config
+            .brush_config
+            .style = brush_style;
+        appwindow
+            .overlays()
+            .penssidebar()
+            .brush_page()
+            .refresh_ui(appwindow);
     }
 
     pub(crate) fn init(&self, appwindow: &RnAppWindow) {
@@ -148,10 +183,39 @@ impl RnPenPicker {
         imp.toolbox.add_controller(pointer_controller_toolbox);
 
         imp.brush_toggle.connect_toggled(clone!(
+            #[weak(rename_to=penpicker)]
+            self,
             #[weak]
             appwindow,
             move |brush_toggle| {
                 if brush_toggle.is_active() {
+                    // Coming from the highlighter: restore the previous regular brush style
+                    let current = appwindow.engine_config().read().pens_config.brush_config.style;
+                    if current == BrushStyle::Marker {
+                        let restore = penpicker
+                            .imp()
+                            .last_regular_brush_style
+                            .get()
+                            .unwrap_or(BrushStyle::Solid);
+                        penpicker.apply_brush_style(&appwindow, restore);
+                    }
+                    appwindow.set_pen_style_with_lock(PenStyle::Brush);
+                }
+            }
+        ));
+
+        imp.highlighter_toggle.connect_toggled(clone!(
+            #[weak(rename_to=penpicker)]
+            self,
+            #[weak]
+            appwindow,
+            move |highlighter_toggle| {
+                if highlighter_toggle.is_active() {
+                    let current = appwindow.engine_config().read().pens_config.brush_config.style;
+                    if current != BrushStyle::Marker {
+                        penpicker.imp().last_regular_brush_style.set(Some(current));
+                        penpicker.apply_brush_style(&appwindow, BrushStyle::Marker);
+                    }
                     appwindow.set_pen_style_with_lock(PenStyle::Brush);
                 }
             }

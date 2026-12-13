@@ -150,6 +150,29 @@ Results in the best looking handwriting.</property>
             </object>
           </child>
           <child>
+            <!-- Highlighter options -->
+            <object class="AdwPreferencesGroup">
+              <property name="title" translatable="yes">Highlighter</property>
+              <child>
+                <object class="AdwSpinRow" id="highlighter_opacity_row">
+                  <property name="title" translatable="yes">Opacity (%)</property>
+                  <property name="subtitle" translatable="yes">How strongly the highlighter covers the content below</property>
+                  <property name="numeric">true</property>
+                  <property name="digits">0</property>
+                  <property name="adjustment">
+                    <object class="GtkAdjustment">
+                      <property name="lower">5</property>
+                      <property name="upper">100</property>
+                      <property name="value">40</property>
+                      <property name="step-increment">5</property>
+                      <property name="page-increment">10</property>
+                    </object>
+                  </property>
+                </object>
+              </child>
+            </object>
+          </child>
+          <child>
             <!-- Solid options -->
             <object class="AdwPreferencesGroup">
               <property name="title" translatable="yes">Solid Style</property>
