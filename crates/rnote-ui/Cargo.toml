@@ -64,3 +64,7 @@ glib-build-tools = { workspace = true }
 
 [target.'cfg(windows)'.build-dependencies]
 winresource = { workspace = true }
+
+[lints.rust]
+# Set to build the Windows variant of the app window on other platforms, for testing.
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(rnote_native_frame)'] }

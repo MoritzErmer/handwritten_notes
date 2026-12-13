@@ -26,9 +26,21 @@ use std::path::Path;
 use std::time::Duration;
 use tracing::{debug, error};
 
+#[cfg(not(any(target_os = "windows", rnote_native_frame)))]
 glib::wrapper! {
     pub(crate) struct RnAppWindow(ObjectSubclass<imp::RnAppWindow>)
         @extends Widget, gtk4::Window, adw::Window, gtk4::ApplicationWindow, adw::ApplicationWindow,
+        @implements gio::ActionGroup, gio::ActionMap, gtk4::Accessible, gtk4::Buildable,
+                    gtk4::ConstraintTarget, gtk4::Native, gtk4::Root, gtk4::ShortcutManager;
+}
+
+// On Windows the app window is a plain GTK window instead of a libadwaita window,
+// because libadwaita windows always draw their own frame (client side decorations).
+// That breaks Snap, Snap Layouts and split screen on Windows. See `setup_native_window_frame()`.
+#[cfg(any(target_os = "windows", rnote_native_frame))]
+glib::wrapper! {
+    pub(crate) struct RnAppWindow(ObjectSubclass<imp::RnAppWindow>)
+        @extends Widget, gtk4::Window, gtk4::ApplicationWindow,
         @implements gio::ActionGroup, gio::ActionMap, gtk4::Accessible, gtk4::Buildable,
                     gtk4::ConstraintTarget, gtk4::Native, gtk4::Root, gtk4::ShortcutManager;
 }
@@ -283,6 +295,9 @@ impl RnAppWindow {
         imp.sidebar.get().init(self);
         imp.main_header.get().init(self);
 
+        #[cfg(any(target_os = "windows", rnote_native_frame))]
+        self.setup_native_window_frame();
+
         // actions and settings AFTER widget inits
         self.setup_icon_theme();
         self.setup_actions();
@@ -330,6 +345,17 @@ impl RnAppWindow {
                 None,
             );
         }
+    }
+
+    /// With the native window frame the window buttons are drawn by the system, so they must not be shown
+    /// in the header bars a second time.
+    #[cfg(any(target_os = "windows", rnote_native_frame))]
+    fn setup_native_window_frame(&self) {
+        for headerbar in [self.main_header().headerbar(), self.sidebar().headerbar()] {
+            headerbar.set_show_start_title_buttons(false);
+            headerbar.set_show_end_title_buttons(false);
+        }
+        self.add_css_class("native-frame");
     }
 
     fn setup_icon_theme(&self) {

@@ -15,7 +15,15 @@ use std::rc::Rc;
 use tracing::{debug, error, trace};
 
 #[derive(Debug, CompositeTemplate)]
-#[template(resource = "/com/github/flxzt/rnote/ui/appwindow.ui")]
+#[cfg_attr(
+    not(any(target_os = "windows", rnote_native_frame)),
+    template(resource = "/com/github/flxzt/rnote/ui/appwindow.ui")
+)]
+// On Windows a plain GTK window is used, see `appwindow-native.ui`.
+#[cfg_attr(
+    any(target_os = "windows", rnote_native_frame),
+    template(resource = "/com/github/flxzt/rnote/ui/appwindow-native.ui")
+)]
 pub(crate) struct RnAppWindow {
     pub(crate) engine_config: EngineConfigShared,
     pub(crate) document_config_preset: RefCell<DocumentConfig>,
@@ -98,7 +106,10 @@ impl Default for RnAppWindow {
 impl ObjectSubclass for RnAppWindow {
     const NAME: &'static str = "RnAppWindow";
     type Type = super::RnAppWindow;
+    #[cfg(not(any(target_os = "windows", rnote_native_frame)))]
     type ParentType = adw::ApplicationWindow;
+    #[cfg(any(target_os = "windows", rnote_native_frame))]
+    type ParentType = gtk4::ApplicationWindow;
 
     fn class_init(klass: &mut Self::Class) {
         klass.bind_template();
@@ -430,7 +441,9 @@ impl WindowImpl for RnAppWindow {
 }
 
 impl ApplicationWindowImpl for RnAppWindow {}
+#[cfg(not(any(target_os = "windows", rnote_native_frame)))]
 impl AdwWindowImpl for RnAppWindow {}
+#[cfg(not(any(target_os = "windows", rnote_native_frame)))]
 impl AdwApplicationWindowImpl for RnAppWindow {}
 
 impl RnAppWindow {
