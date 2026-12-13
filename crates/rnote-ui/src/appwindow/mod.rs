@@ -696,6 +696,33 @@ impl RnAppWindow {
         self.main_header().main_title().set_subtitle(&subtitle);
     }
 
+    /// Open several files. Multiple PDFs are offered to be appended to the current document.
+    ///
+    /// See `open_file_w_dialogs()` for a single file.
+    pub(crate) async fn open_files_w_dialogs(&self, files: Vec<gio::File>) {
+        if files.len() <= 1 {
+            if let Some(file) = files.into_iter().next() {
+                self.open_file_w_dialogs(file, None, true).await;
+            }
+            return;
+        }
+        // Several PDFs are appended together to the current document, the other files are opened one after another.
+        let (pdfs, others): (Vec<gio::File>, Vec<gio::File>) = files
+            .into_iter()
+            .partition(|f| crate::FileType::lookup_file_type(f) == crate::FileType::PdfFile);
+        for file in others {
+            self.open_file_w_dialogs(file, None, true).await;
+        }
+        match pdfs.len() {
+            0 => {}
+            1 => {
+                self.open_file_w_dialogs(pdfs.into_iter().next().unwrap(), None, true)
+                    .await;
+            }
+            _ => crate::dialogs::import::dialog_append_pdfs(self, pdfs).await,
+        }
+    }
+
     /// Open the file, with import dialogs when appropriate.
     ///
     /// When the file is a rnote save file, `rnote_file_new_tab` determines if a new tab is opened,

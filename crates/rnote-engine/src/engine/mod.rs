@@ -670,6 +670,13 @@ impl Engine {
         self.camera_set_offset_expand(offset)
     }
 
+    /// Moves the view so that the given document position is at the top left of the viewport, with a small margin.
+    pub fn scroll_to_doc_pos(&mut self, pos: Vector2) -> WidgetFlags {
+        let total_zoom = self.camera.total_zoom();
+        let offset = (pos - Vector2::splat(Document::SHADOW_WIDTH)) * total_zoom;
+        self.camera_set_offset_expand(offset)
+    }
+
     /// Moves the view by the given number of pages relative to the current page.
     pub fn go_to_page_relative(&mut self, delta: isize) -> WidgetFlags {
         let Some(current) = self.doc_current_page_index() else {

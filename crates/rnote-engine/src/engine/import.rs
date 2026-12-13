@@ -306,7 +306,12 @@ impl Engine {
     ///
     /// This is the top-left corner of the first page below all existing content, in document coordinate space.
     pub fn doc_append_pos(&self) -> Vector2 {
-        let doc_origin = Vector2::new(self.document.x, self.document.y);
+        // Pages are aligned to the origin. In infinite layouts the document bounds extend beyond the origin
+        // in all directions, so they can't be used as reference.
+        let doc_origin = match self.document.config.layout {
+            Layout::Infinite => Vector2::ZERO,
+            _ => Vector2::new(self.document.x, self.document.y),
+        };
         let page_height = self.document.config.format.height();
         let keys = self.store.stroke_keys_as_rendered();
         let Some(content_bounds) = self.store.bounds_for_strokes(&keys) else {

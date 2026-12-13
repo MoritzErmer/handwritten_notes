@@ -62,29 +62,29 @@ mod imp {
             self.parent_activate();
 
             // init and show a new window
-            self.new_appwindow_init_show(None);
+            self.new_appwindow_init_show(vec![]);
         }
 
         fn open(&self, files: &[gio::File], hint: &str) {
             self.parent_open(files, hint);
 
-            let input_file = files.first().cloned();
+            let files = files.to_vec();
             if let Some(appwindow) = self
                 .obj()
                 .active_window()
                 .map(|w| w.downcast::<RnAppWindow>().unwrap())
             {
-                if let Some(input_file) = input_file {
+                if !files.is_empty() {
                     glib::spawn_future_local(clone!(
                         #[weak]
                         appwindow,
                         async move {
-                            appwindow.open_file_w_dialogs(input_file, None, true).await;
+                            appwindow.open_files_w_dialogs(files).await;
                         }
                     ));
                 }
             } else {
-                self.new_appwindow_init_show(input_file);
+                self.new_appwindow_init_show(files);
             }
         }
     }
@@ -131,7 +131,7 @@ mod imp {
         }
 
         /// Initializes and shows a new app window
-        pub(crate) fn new_appwindow_init_show(&self, input_file: Option<gio::File>) {
+        pub(crate) fn new_appwindow_init_show(&self, input_files: Vec<gio::File>) {
             let appwindow = RnAppWindow::new(self.obj().upcast_ref::<gtk4::Application>());
             appwindow.init(true);
             // create a window group for each app window
@@ -147,9 +147,12 @@ mod imp {
                 #[weak]
                 appwindow,
                 async move {
-                    // Loading in input file in the first tab, if supplied.
-                    if let Some(input_file) = input_file {
+                    // Loading in input files, if supplied. A single file is loaded in the first tab.
+                    if input_files.len() == 1 {
+                        let input_file = input_files.into_iter().next().unwrap();
                         appwindow.open_file_w_dialogs(input_file, None, false).await;
+                    } else if !input_files.is_empty() {
+                        appwindow.open_files_w_dialogs(input_files).await;
                     }
                     // Recover drafts, if present.
                     let drafts = crate::utils::find_drafts();
@@ -211,7 +214,7 @@ impl RnApp {
     }
 
     pub(crate) fn new_appwindow_init_show(&self) {
-        self.imp().new_appwindow_init_show(None);
+        self.imp().new_appwindow_init_show(vec![]);
     }
 
     pub(crate) fn new_appwindow_init_return_tab(&self) -> adw::TabView {

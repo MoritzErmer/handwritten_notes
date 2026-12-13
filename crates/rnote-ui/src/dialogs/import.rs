@@ -919,6 +919,7 @@ pub(crate) async fn dialog_append_pdfs(appwindow: &RnAppWindow, mut files: Vec<g
     dialog.present(appwindow.root().as_ref());
 
     let confirmed = rx.next().await.unwrap_or(false);
+    debug!("Append PDFs dialog confirmed: {confirmed}");
     dialog.close();
     if !confirmed {
         return;
@@ -947,6 +948,7 @@ pub(crate) async fn dialog_append_pdfs(appwindow: &RnAppWindow, mut files: Vec<g
         .pages_type = import_prefs.pages_type;
 
     appwindow.overlays().progressbar_start_pulsing();
+    let first_pos = canvas.engine_ref().doc_append_pos();
     let mut n_failed = 0;
     let mut n_imported = 0;
     for file in files.iter() {
@@ -974,6 +976,9 @@ pub(crate) async fn dialog_append_pdfs(appwindow: &RnAppWindow, mut files: Vec<g
         appwindow.overlays().progressbar_finish();
     }
     if n_imported > 0 {
+        // Show the first appended page
+        let widget_flags = canvas.engine_mut().scroll_to_doc_pos(first_pos);
+        canvas.emit_handle_widget_flags(widget_flags);
         appwindow.overlays().dispatch_toast_text(
             &gettext("Appended {} PDF(s)").replace("{}", &n_imported.to_string()),
             Some(std::time::Duration::from_secs(3)),
@@ -1000,6 +1005,11 @@ async fn append_pdf(
         )
     };
     let strokes = receiver.await??;
+    debug!(
+        "Appending PDF '{}': {} strokes generated",
+        file_display_name(file),
+        strokes.len()
+    );
     let widget_flags = canvas
         .engine_mut()
         .import_generated_content_w_options(strokes, false, false);

@@ -1429,20 +1429,11 @@ impl RnCanvas {
                 if let Some(files) = dropped_files
                     && files.len() > 1
                 {
-                    let (pdfs, others): (Vec<gio::File>, Vec<gio::File>) =
-                        files.into_iter().partition(|f| {
-                            crate::FileType::lookup_file_type(f) == crate::FileType::PdfFile
-                        });
                     glib::spawn_future_local(clone!(
                         #[weak]
                         appwindow,
                         async move {
-                            for file in others {
-                                appwindow.open_file_w_dialogs(file, None, true).await;
-                            }
-                            if !pdfs.is_empty() {
-                                crate::dialogs::import::dialog_append_pdfs(&appwindow, pdfs).await;
-                            }
+                            appwindow.open_files_w_dialogs(files).await;
                         }
                     ));
                     accept_drop = true;
