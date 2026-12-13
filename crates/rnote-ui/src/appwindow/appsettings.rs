@@ -417,10 +417,28 @@ impl RnAppWindow {
             let window_height = app_settings.int("window-height");
             let is_maximized = app_settings.boolean("is-maximized");
 
+            #[cfg(not(any(target_os = "windows", rnote_native_frame)))]
             if is_maximized {
                 self.maximize();
             } else {
                 self.set_default_size(window_width, window_height);
+            }
+            // See `RnAppWindow::maximize_native()` for why the window must not be maximized through GTK here.
+            #[cfg(any(target_os = "windows", rnote_native_frame))]
+            {
+                self.set_default_size(window_width, window_height);
+                if is_maximized {
+                    self.connect_map(|appwindow| {
+                        if appwindow.imp().initial_maximize_done.replace(true) {
+                            return;
+                        }
+                        glib::idle_add_local_once(glib::clone!(
+                            #[weak]
+                            appwindow,
+                            move || appwindow.maximize_native()
+                        ));
+                    });
+                }
             }
 
             // set the color-scheme through the action

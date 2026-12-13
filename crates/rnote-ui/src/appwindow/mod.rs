@@ -356,6 +356,72 @@ impl RnAppWindow {
             headerbar.set_show_end_title_buttons(false);
         }
         self.add_css_class("native-frame");
+
+        // The window is maximized and restored by the system title bar. GTK's own title bar gestures would call
+        // `gtk_window_maximize()` instead, which has to be avoided (see `maximize_native()`).
+        if let Some(settings) = gtk4::Settings::default() {
+            settings.set_gtk_titlebar_double_click(Some("none"));
+            settings.set_gtk_titlebar_middle_click(Some("none"));
+            settings.set_gtk_titlebar_right_click(Some("none"));
+        }
+
+        // Leaving fullscreen makes GTK restore the window. Maximize it again if it was maximized before.
+        self.connect_fullscreened_notify(|appwindow| {
+            let imp = appwindow.imp();
+            if appwindow.is_fullscreen() {
+                imp.maximized_before_fullscreen
+                    .set(appwindow.is_maximized());
+            } else if imp.maximized_before_fullscreen.take() {
+                glib::idle_add_local_once(clone!(
+                    #[weak]
+                    appwindow,
+                    move || appwindow.maximize_native()
+                ));
+            }
+        });
+    }
+
+    /// Maximize the window through the system instead of `gtk_window_maximize()`.
+    ///
+    /// GTK on Windows remembers a maximize request in the window's toplevel layout and from then on forces every
+    /// size of the window to be at least the whole work area of the monitor, also after the window has been
+    /// restored, snapped or arranged in split screen. Because the work area includes the system title bar,
+    /// the content then is also taller than the visible area and the bottom toolbar is cut off.
+    /// Maximizing through the system changes only the window state, so the layout stays intact.
+    #[cfg(any(target_os = "windows", rnote_native_frame))]
+    pub(crate) fn maximize_native(&self) {
+        #[cfg(target_os = "windows")]
+        {
+            use glib::translate::ToGlibPtr;
+
+            unsafe extern "C" {
+                fn gdk_win32_surface_get_handle(
+                    surface: *mut gdk::ffi::GdkSurface,
+                ) -> *mut std::ffi::c_void;
+            }
+            #[link(name = "user32")]
+            unsafe extern "system" {
+                fn ShowWindow(hwnd: *mut std::ffi::c_void, cmd_show: i32) -> i32;
+            }
+            const SW_MAXIMIZE: i32 = 3;
+
+            let Some(surface) = self.surface() else {
+                return;
+            };
+            let surface_ptr: *mut gdk::ffi::GdkSurface = surface.to_glib_none().0;
+            // SAFETY: the surface is a valid toplevel surface of this window and stays alive during the calls.
+            unsafe {
+                let hwnd = gdk_win32_surface_get_handle(surface_ptr);
+                if !hwnd.is_null() {
+                    ShowWindow(hwnd, SW_MAXIMIZE);
+                }
+            }
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            // Only used for testing the Windows window variant on other platforms.
+            self.maximize();
+        }
     }
 
     fn setup_icon_theme(&self) {

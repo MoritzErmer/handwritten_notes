@@ -25,6 +25,12 @@ use tracing::{debug, error, trace};
     template(resource = "/com/github/flxzt/rnote/ui/appwindow-native.ui")
 )]
 pub(crate) struct RnAppWindow {
+    /// Windows window variant: whether the window was maximized before entering fullscreen.
+    #[allow(unused)]
+    pub(crate) maximized_before_fullscreen: Cell<bool>,
+    /// Windows window variant: whether the saved maximized state was already restored.
+    #[allow(unused)]
+    pub(crate) initial_maximize_done: Cell<bool>,
     pub(crate) engine_config: EngineConfigShared,
     pub(crate) document_config_preset: RefCell<DocumentConfig>,
     pub(crate) pen_sounds: Cell<bool>,
@@ -67,6 +73,8 @@ pub(crate) struct RnAppWindow {
 impl Default for RnAppWindow {
     fn default() -> Self {
         Self {
+            maximized_before_fullscreen: Cell::new(false),
+            initial_maximize_done: Cell::new(false),
             engine_config: EngineConfigShared::default(),
             document_config_preset: RefCell::new(DocumentConfig::default()),
             pen_sounds: Cell::new(true),
