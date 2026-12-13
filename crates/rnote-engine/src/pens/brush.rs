@@ -2,12 +2,14 @@
 use super::PenBehaviour;
 use super::PenStyle;
 use super::pensconfig::brushconfig::BrushStyle;
+use super::shaperecognition::{self, RecognizedShape};
 use crate::engine::{EngineView, EngineViewMut};
 use crate::store::StrokeKey;
 use crate::strokes::BrushStroke;
 use crate::strokes::Stroke;
 use crate::{DrawableOnDoc, WidgetFlags};
 use p2d::bounding_volume::{Aabb, BoundingVolume};
+use p2d::math::Vector2;
 use piet::RenderContext;
 use rnote_compose::Constraints;
 use rnote_compose::Style;
@@ -17,17 +19,49 @@ use rnote_compose::builders::{
 };
 use rnote_compose::eventresult::{EventPropagation, EventResult};
 use rnote_compose::penevent::{PenEvent, PenProgress};
-use rnote_compose::penpath::{Element, Segment};
+use rnote_compose::penpath::{Element, PenPath, Segment};
 use std::time::Instant;
 
 #[derive(Debug)]
+#[allow(clippy::large_enum_variant)]
 enum BrushState {
     Idle,
     Drawing {
         path_builder: Box<dyn Buildable<Emit = Segment>>,
         current_stroke_key: StrokeKey,
         preview_style: Style,
+        hold: HoldState,
     },
+}
+
+/// Tracks whether the pen is held still while drawing, for "hold to shape".
+#[derive(Debug)]
+struct HoldState {
+    /// The latest pen position.
+    last_pos: Vector2,
+    /// The position where the pen came to rest.
+    anchor: Vector2,
+    /// Since when the pen rests at the anchor.
+    since: Instant,
+    /// Whether recognition was already attempted for the current rest position.
+    checked: bool,
+    /// The shape the stroke was turned into.
+    snapped: Option<RecognizedShape>,
+    /// The (constant) pressure used for the shape.
+    pressure: f64,
+}
+
+impl HoldState {
+    fn new(pos: Vector2, now: Instant) -> Self {
+        Self {
+            last_pos: pos,
+            anchor: pos,
+            since: now,
+            checked: false,
+            snapped: None,
+            pressure: Element::PRESSURE_DEFAULT,
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -58,6 +92,10 @@ impl PenBehaviour for Brush {
 
     fn update_state(&mut self, _engine_view: &mut EngineViewMut) -> WidgetFlags {
         WidgetFlags::default()
+    }
+
+    fn handle_animation_frame(&mut self, engine_view: &mut EngineViewMut) {
+        self.handle_hold(engine_view);
     }
 
     fn handle_event(
@@ -120,7 +158,17 @@ impl PenBehaviour for Brush {
                         ),
                         current_stroke_key,
                         preview_style,
+                        hold: HoldState::new(element.pos, now),
                     };
+
+                    if engine_view
+                        .config
+                        .pens_config
+                        .brush_config
+                        .shape_recognition
+                    {
+                        engine_view.animation.claim_frame();
+                    }
 
                     EventResult {
                         handled: true,
@@ -183,12 +231,78 @@ impl PenBehaviour for Brush {
             }
             (
                 BrushState::Drawing {
+                    current_stroke_key,
+                    hold:
+                        HoldState {
+                            snapped: Some(shape),
+                            pressure,
+                            ..
+                        },
+                    ..
+                },
+                pen_event,
+            ) => match pen_event {
+                PenEvent::Down { element, .. } => {
+                    // A snapped line keeps following the pen, so its end can still be adjusted.
+                    if let RecognizedShape::Line { end, .. } = shape {
+                        *end = element.pos;
+                        let shape = shape.clone();
+                        let pressure = *pressure;
+                        let key = *current_stroke_key;
+                        Self::replace_stroke_w_shape(key, &shape, pressure, engine_view);
+                    }
+                    EventResult {
+                        handled: true,
+                        propagate: EventPropagation::Stop,
+                        progress: PenProgress::InProgress,
+                    }
+                }
+                PenEvent::Up { .. } => {
+                    let key = *current_stroke_key;
+                    widget_flags |= Self::finish_stroke(key, engine_view);
+                    self.state = BrushState::Idle;
+
+                    EventResult {
+                        handled: true,
+                        propagate: EventPropagation::Stop,
+                        progress: PenProgress::Finished,
+                    }
+                }
+                _ => EventResult {
+                    handled: false,
+                    propagate: EventPropagation::Proceed,
+                    progress: PenProgress::InProgress,
+                },
+            },
+            (
+                BrushState::Drawing {
                     path_builder,
                     current_stroke_key,
+                    hold,
                     ..
                 },
                 pen_event,
             ) => {
+                if let PenEvent::Down { element, .. } = &pen_event {
+                    hold.last_pos = element.pos;
+                    if (element.pos - hold.anchor).length() * engine_view.camera.total_zoom()
+                        > Self::HOLD_TOLERANCE_SURFACE
+                    {
+                        hold.anchor = element.pos;
+                        hold.since = now;
+                        hold.checked = false;
+                    }
+                    if !hold.checked
+                        && engine_view
+                            .config
+                            .pens_config
+                            .brush_config
+                            .shape_recognition
+                    {
+                        engine_view.animation.claim_frame();
+                    }
+                }
+
                 let builder_result =
                     path_builder.handle_event(pen_event, now, Constraints::default());
                 let handled = builder_result.handled;
@@ -329,6 +443,14 @@ impl DrawableOnDoc for Brush {
         match &self.state {
             BrushState::Idle => {}
             BrushState::Drawing {
+                hold: HoldState {
+                    snapped: Some(_), ..
+                },
+                ..
+            } => {
+                // The stroke was replaced by a shape, the builder preview is outdated.
+            }
+            BrushState::Drawing {
                 path_builder,
                 preview_style,
                 ..
@@ -355,6 +477,116 @@ impl DrawableOnDoc for Brush {
 
 impl Brush {
     const INPUT_OVERSHOOT: f64 = 30.0;
+    /// How far the pen may move (in surface pixels) while still counting as held still.
+    const HOLD_TOLERANCE_SURFACE: f64 = 6.0;
+
+    /// Check whether the pen was held still long enough, and if it was, turn the current stroke into a shape.
+    fn handle_hold(&mut self, engine_view: &mut EngineViewMut) {
+        let BrushState::Drawing {
+            current_stroke_key,
+            hold,
+            ..
+        } = &mut self.state
+        else {
+            return;
+        };
+        let brush_config = &engine_view.config.pens_config.brush_config;
+        if !brush_config.shape_recognition || hold.checked || hold.snapped.is_some() {
+            return;
+        }
+        if hold.since.elapsed() < brush_config.shape_recognition_hold_duration() {
+            engine_view.animation.claim_frame();
+            return;
+        }
+        hold.checked = true;
+
+        let Some(Stroke::BrushStroke(brushstroke)) =
+            engine_view.store.get_stroke_ref(*current_stroke_key)
+        else {
+            return;
+        };
+        let elements = brushstroke.path.clone().into_elements();
+        let mut points: Vec<Vector2> = elements.iter().map(|e| e.pos).collect();
+        points.push(hold.last_pos);
+
+        let (mins, maxs) = points.iter().fold(
+            (
+                Vector2::splat(f64::INFINITY),
+                Vector2::splat(f64::NEG_INFINITY),
+            ),
+            |(mins, maxs), p| (mins.min(*p), maxs.max(*p)),
+        );
+        if (maxs - mins).length() * engine_view.camera.total_zoom()
+            < shaperecognition::MIN_SIZE_SURFACE
+        {
+            return;
+        }
+        let Some(shape) = shaperecognition::recognize(&points) else {
+            return;
+        };
+        let pressure = if elements.is_empty() {
+            Element::PRESSURE_DEFAULT
+        } else {
+            elements.iter().map(|e| e.pressure).sum::<f64>() / elements.len() as f64
+        };
+        tracing::debug!("Hold to shape: recognized {}", shape.kind_name());
+
+        Self::replace_stroke_w_shape(*current_stroke_key, &shape, pressure, engine_view);
+        hold.pressure = pressure;
+        hold.snapped = Some(shape);
+    }
+
+    fn replace_stroke_w_shape(
+        key: StrokeKey,
+        shape: &RecognizedShape,
+        pressure: f64,
+        engine_view: &mut EngineViewMut,
+    ) {
+        let Some(path) = PenPath::try_from_elements(
+            shape
+                .outline()
+                .into_iter()
+                .map(|pos| Element::new(pos, pressure)),
+        ) else {
+            return;
+        };
+        if let Some(Stroke::BrushStroke(brushstroke)) = engine_view.store.get_stroke_mut(key) {
+            brushstroke.replace_path(path);
+        }
+        engine_view.store.update_geometry_for_stroke(key);
+        engine_view.store.regenerate_rendering_for_stroke(
+            key,
+            engine_view.camera.viewport(),
+            engine_view.camera.image_scale(),
+        );
+    }
+
+    /// Apply the final style, render and record the finished stroke.
+    fn finish_stroke(key: StrokeKey, engine_view: &mut EngineViewMut) -> WidgetFlags {
+        let mut widget_flags = WidgetFlags::default();
+
+        if let Some(Stroke::BrushStroke(brushstroke)) = engine_view.store.get_stroke_mut(key) {
+            brushstroke.style = engine_view
+                .config
+                .pens_config
+                .brush_config
+                .style_for_current_options();
+        }
+        engine_view.store.update_geometry_for_stroke(key);
+        engine_view.store.regenerate_rendering_for_stroke_threaded(
+            engine_view.tasks_tx.clone(),
+            key,
+            engine_view.camera.viewport(),
+            engine_view.camera.image_scale(),
+        );
+        widget_flags |= engine_view
+            .document
+            .resize_autoexpand(engine_view.store, engine_view.camera);
+        widget_flags |= engine_view.store.record(Instant::now());
+        widget_flags.store_modified = true;
+
+        widget_flags
+    }
 
     fn get_preview_style(engine_view: &EngineView) -> Style {
         let mut style = engine_view

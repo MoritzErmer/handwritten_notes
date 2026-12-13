@@ -1440,8 +1440,7 @@ impl RnCanvas {
                                 appwindow.open_file_w_dialogs(file, None, true).await;
                             }
                             if !pdfs.is_empty() {
-                                crate::dialogs::import::dialog_append_pdfs(&appwindow, pdfs)
-                                    .await;
+                                crate::dialogs::import::dialog_append_pdfs(&appwindow, pdfs).await;
                             }
                         }
                     ));

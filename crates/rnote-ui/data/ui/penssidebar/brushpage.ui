@@ -173,6 +173,34 @@ Results in the best looking handwriting.</property>
             </object>
           </child>
           <child>
+            <object class="AdwPreferencesGroup">
+              <property name="title" translatable="yes">Hold to Shape</property>
+              <property name="description" translatable="yes">Draw a line, rectangle, triangle or circle and keep the pen still at the end to straighten it</property>
+              <child>
+                <object class="AdwSwitchRow" id="shape_recognition_row">
+                  <property name="title" translatable="yes">Enabled</property>
+                </object>
+              </child>
+              <child>
+                <object class="AdwSpinRow" id="shape_recognition_hold_row">
+                  <property name="title" translatable="yes">Hold Duration (ms)</property>
+                  <property name="subtitle" translatable="yes">How long the pen must be held still</property>
+                  <property name="numeric">true</property>
+                  <property name="digits">0</property>
+                  <property name="adjustment">
+                    <object class="GtkAdjustment">
+                      <property name="lower">150</property>
+                      <property name="upper">5000</property>
+                      <property name="value">600</property>
+                      <property name="step-increment">50</property>
+                      <property name="page-increment">250</property>
+                    </object>
+                  </property>
+                </object>
+              </child>
+            </object>
+          </child>
+          <child>
             <!-- Solid options -->
             <object class="AdwPreferencesGroup">
               <property name="title" translatable="yes">Solid Style</property>

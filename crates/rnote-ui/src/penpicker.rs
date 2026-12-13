@@ -190,7 +190,12 @@ impl RnPenPicker {
             move |brush_toggle| {
                 if brush_toggle.is_active() {
                     // Coming from the highlighter: restore the previous regular brush style
-                    let current = appwindow.engine_config().read().pens_config.brush_config.style;
+                    let current = appwindow
+                        .engine_config()
+                        .read()
+                        .pens_config
+                        .brush_config
+                        .style;
                     if current == BrushStyle::Marker {
                         let restore = penpicker
                             .imp()
@@ -211,7 +216,12 @@ impl RnPenPicker {
             appwindow,
             move |highlighter_toggle| {
                 if highlighter_toggle.is_active() {
-                    let current = appwindow.engine_config().read().pens_config.brush_config.style;
+                    let current = appwindow
+                        .engine_config()
+                        .read()
+                        .pens_config
+                        .brush_config
+                        .style;
                     if current != BrushStyle::Marker {
                         penpicker.imp().last_regular_brush_style.set(Some(current));
                         penpicker.apply_brush_style(&appwindow, BrushStyle::Marker);

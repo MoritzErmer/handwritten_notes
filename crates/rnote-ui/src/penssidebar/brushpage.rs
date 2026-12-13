@@ -46,6 +46,10 @@ mod imp {
         #[template_child]
         pub(crate) highlighter_opacity_row: TemplateChild<adw::SpinRow>,
         #[template_child]
+        pub(crate) shape_recognition_row: TemplateChild<adw::SwitchRow>,
+        #[template_child]
+        pub(crate) shape_recognition_hold_row: TemplateChild<adw::SpinRow>,
+        #[template_child]
         pub(crate) texturedstyle_distribution_row: TemplateChild<adw::ComboRow>,
         #[template_child]
         pub(crate) stroke_width_picker: TemplateChild<RnStrokeWidthPicker>,
@@ -417,6 +421,38 @@ impl RnBrushPage {
             }
         ));
 
+        // Hold to shape
+        imp.shape_recognition_row
+            .get()
+            .connect_active_notify(clone!(
+                #[weak]
+                appwindow,
+                move |row| {
+                    appwindow
+                        .engine_config()
+                        .write()
+                        .pens_config
+                        .brush_config
+                        .shape_recognition = row.is_active();
+                }
+            ));
+        imp.shape_recognition_row
+            .bind_property("active", &imp.shape_recognition_hold_row.get(), "sensitive")
+            .sync_create()
+            .build();
+        imp.shape_recognition_hold_row.get().connect_changed(clone!(
+            #[weak]
+            appwindow,
+            move |row| {
+                appwindow
+                    .engine_config()
+                    .write()
+                    .pens_config
+                    .brush_config
+                    .shape_recognition_hold_ms = row.value().round() as u32;
+            }
+        ));
+
         // Textured style
         // Density
         imp.texturedstyle_density_row
@@ -477,6 +513,10 @@ impl RnBrushPage {
 
         imp.highlighter_opacity_row
             .set_value((brush_config.highlighter_opacity * 100.0).round());
+        imp.shape_recognition_row
+            .set_active(brush_config.shape_recognition);
+        imp.shape_recognition_hold_row
+            .set_value(f64::from(brush_config.shape_recognition_hold_ms));
         self.set_brush_style(brush_config.style);
         self.set_buildertype(brush_config.builder_type);
 

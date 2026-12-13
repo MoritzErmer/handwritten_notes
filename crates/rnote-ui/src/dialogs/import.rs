@@ -812,15 +812,10 @@ pub(crate) async fn dialog_append_pdfs(appwindow: &RnAppWindow, mut files: Vec<g
         .build();
     let width_row = adw::SpinRow::builder()
         .title(gettext("Page Width (%)"))
-        .subtitle(gettext("The width of the PDF pages relative to the document format"))
-        .adjustment(&gtk4::Adjustment::new(
-            100.0,
-            10.0,
-            100.0,
-            1.0,
-            10.0,
-            0.0,
+        .subtitle(gettext(
+            "The width of the PDF pages relative to the document format",
         ))
+        .adjustment(&gtk4::Adjustment::new(100.0, 10.0, 100.0, 1.0, 10.0, 0.0))
         .build();
     width_row.set_value(100.0);
     let as_bitmap_row = adw::SwitchRow::builder()

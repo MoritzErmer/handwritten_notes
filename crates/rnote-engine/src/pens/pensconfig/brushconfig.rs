@@ -118,6 +118,13 @@ pub struct BrushConfig {
     /// content below stays readable, regardless of the picked color.
     #[serde(rename = "highlighter_opacity")]
     pub highlighter_opacity: f64,
+    /// Whether holding the pen still at the end of a stroke turns it into a recognized shape
+    /// (straight line, rectangle, triangle, circle or ellipse).
+    #[serde(rename = "shape_recognition")]
+    pub shape_recognition: bool,
+    /// How long the pen must be held still, in milliseconds, before the stroke is turned into a shape.
+    #[serde(rename = "shape_recognition_hold_ms")]
+    pub shape_recognition_hold_ms: u32,
 }
 
 impl Default for BrushConfig {
@@ -129,6 +136,8 @@ impl Default for BrushConfig {
             solid_options: SolidOptions::default(),
             textured_options: TexturedOptions::default(),
             highlighter_opacity: Self::HIGHLIGHTER_OPACITY_DEFAULT,
+            shape_recognition: true,
+            shape_recognition_hold_ms: Self::SHAPE_RECOGNITION_HOLD_MS_DEFAULT,
         }
     }
 }
@@ -137,6 +146,16 @@ impl BrushConfig {
     pub const STROKE_WIDTH_MIN: f64 = 0.1;
     pub const STROKE_WIDTH_MAX: f64 = 500.0;
     pub const HIGHLIGHTER_OPACITY_DEFAULT: f64 = 0.4;
+    pub const SHAPE_RECOGNITION_HOLD_MS_DEFAULT: u32 = 600;
+    pub const SHAPE_RECOGNITION_HOLD_MS_MIN: u32 = 150;
+    pub const SHAPE_RECOGNITION_HOLD_MS_MAX: u32 = 5000;
+
+    pub(crate) fn shape_recognition_hold_duration(&self) -> std::time::Duration {
+        std::time::Duration::from_millis(u64::from(self.shape_recognition_hold_ms.clamp(
+            Self::SHAPE_RECOGNITION_HOLD_MS_MIN,
+            Self::SHAPE_RECOGNITION_HOLD_MS_MAX,
+        )))
+    }
 
     pub(crate) fn layer_for_current_options(&self) -> StrokeLayer {
         match &self.style {

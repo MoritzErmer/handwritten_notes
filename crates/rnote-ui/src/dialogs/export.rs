@@ -1367,7 +1367,9 @@ pub(crate) async fn quick_export_doc_as_pdf(appwindow: &RnAppWindow, canvas: &Rn
             match filedialog.save_future(Some(appwindow)).await {
                 Ok(f) => f,
                 Err(e) => {
-                    debug!("Did not export document as PDF (Error or dialog dismissed by user), Err: {e:?}");
+                    debug!(
+                        "Did not export document as PDF (Error or dialog dismissed by user), Err: {e:?}"
+                    );
                     return;
                 }
             }
@@ -1410,7 +1412,10 @@ pub(crate) async fn quick_export_doc_as_pdf(appwindow: &RnAppWindow, canvas: &Rn
                     return;
                 };
                 if let Err(e) = open::that_detached(&path) {
-                    error!("Opening the exported PDF '{}' failed, Err: {e:?}", path.display());
+                    error!(
+                        "Opening the exported PDF '{}' failed, Err: {e:?}",
+                        path.display()
+                    );
                     appwindow
                         .overlays()
                         .dispatch_toast_error(&gettext("Failed to open the exported file"));
