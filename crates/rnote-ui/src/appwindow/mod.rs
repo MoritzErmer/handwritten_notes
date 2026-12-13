@@ -83,39 +83,57 @@ impl RnAppWindow {
         self.set_property("pen-style", pen_style.to_variant().to_value());
     }
 
-    /// sets the pen style on the appwindow only if the penmode does
-    /// not hold a lock
+    /// Sets the pen style on the appwindow as a result of a user interaction
+    /// (toolbar, sidebar, keyboard shortcut), respecting the pen mode locks.
+    ///
+    /// If the current pen mode is the eraser mode and the eraser tool is locked, the selection is redirected to the
+    /// pen mode instead of being rejected. This prevents the tool mapped to the stylus eraser button from being
+    /// overwritten accidentally, e.g. when the eraser button is still held (or the pen mode was not reset yet) while
+    /// tapping a tool in the toolbar.
     pub(crate) fn set_pen_style_with_lock(&self, pen_style: PenStyle) {
-        if let Some(canvas) = self.active_tab_canvas() {
-            let current_penstyle = canvas.engine_ref().current_pen_style_w_override();
-            let current_penmode = canvas.engine_ref().penholder.pen_mode_state().pen_mode();
+        let Some(canvas) = self.active_tab_canvas() else {
+            return;
+        };
+        // Nothing to do when the style is already active.
+        // This also guards against programmatic UI updates (refresh_ui) re-triggering a style change.
+        if canvas.engine_ref().current_pen_style_w_override() == pen_style {
+            return;
+        }
+        let mut current_penmode = canvas.engine_ref().penholder.pen_mode_state().pen_mode();
 
-            let locked = self.lock_pen_state(current_penmode);
-            if current_penstyle != pen_style {
-                if locked {
-                    self.overlays().dispatch_toast_w_button_singleton(
-                        &gettext("Tool Locked"),
-                        &gettext("Unlock"),
-                        clone!(
-                            #[weak(rename_to=appwindow)]
-                            self,
-                            #[weak]
-                            canvas,
-                            move |_reload_toast| {
-                                let current_penmode =
-                                    canvas.engine_ref().penholder.pen_mode_state().pen_mode();
-                                appwindow.set_lock_pen_state(current_penmode, false);
-                                appwindow.refresh_ui();
-                            }
-                        ),
-                        Some(Duration::from_secs(2)),
-                        &canvas.imp().locked_tool_toast_singleton,
-                    );
-                    self.refresh_ui();
-                } else {
-                    self.set_pen_style(pen_style);
-                }
+        if current_penmode == PenMode::Eraser && self.lock_pen_state(PenMode::Eraser) {
+            let widget_flags = canvas.engine_mut().change_pen_mode(PenMode::Pen);
+            self.handle_widget_flags(widget_flags, &canvas);
+            current_penmode = PenMode::Pen;
+
+            if canvas.engine_ref().current_pen_style_w_override() == pen_style {
+                self.refresh_ui();
+                return;
             }
+        }
+
+        if self.lock_pen_state(current_penmode) {
+            self.overlays().dispatch_toast_w_button_singleton(
+                &gettext("Tool Locked"),
+                &gettext("Unlock"),
+                clone!(
+                    #[weak(rename_to=appwindow)]
+                    self,
+                    #[weak]
+                    canvas,
+                    move |_reload_toast| {
+                        let current_penmode =
+                            canvas.engine_ref().penholder.pen_mode_state().pen_mode();
+                        appwindow.set_lock_pen_state(current_penmode, false);
+                        appwindow.refresh_ui();
+                    }
+                ),
+                Some(Duration::from_secs(2)),
+                &canvas.imp().locked_tool_toast_singleton,
+            );
+            self.refresh_ui();
+        } else {
+            self.set_pen_style(pen_style);
         }
     }
 
@@ -265,6 +283,8 @@ impl RnAppWindow {
         imp.sidebar.get().init(self);
         imp.main_header.get().init(self);
 
+        self.setup_native_window_frame();
+
         // actions and settings AFTER widget inits
         self.setup_icon_theme();
         self.setup_actions();
@@ -295,6 +315,57 @@ impl RnAppWindow {
         // Anything that needs to be done right before showing the appwindow
 
         self.refresh_ui();
+
+        // Notify about a crash in the previous session
+        if let Some(crash_log) = crate::crashlog::take_previous_crash_log() {
+            let crash_logs_dir = crash_log.parent().map(|p| p.to_path_buf());
+            self.overlays().dispatch_toast_w_button(
+                &gettext("Rnote closed unexpectedly last time. A crash log was saved."),
+                &gettext("Open Folder"),
+                move |_| {
+                    if let Some(dir) = &crash_logs_dir
+                        && let Err(e) = open::that(dir)
+                    {
+                        error!("Failed to open crash logs folder, Err: {e:?}");
+                    }
+                },
+                None,
+            );
+        }
+    }
+
+    /// Whether the native window frame of the OS should be used instead of client side decorations.
+    ///
+    /// Only has an effect on Windows, where client side decorations prevent the window from behaving like a normal
+    /// window (Snap Layouts, split screen, dragging to the screen edges).
+    pub(crate) fn native_window_frame_enabled(&self) -> bool {
+        if !cfg!(target_os = "windows") {
+            return false;
+        }
+        if let Some(value) = std::env::var_os("RNOTE_NATIVE_WINDOW_FRAME") {
+            return value != "0";
+        }
+        self.app()
+            .app_settings()
+            .map(|s| s.boolean("native-window-frame"))
+            .unwrap_or(true)
+    }
+
+    /// Switches to the native window frame when enabled. Must be called before the window is realized.
+    fn setup_native_window_frame(&self) {
+        if !self.native_window_frame_enabled() {
+            return;
+        }
+        debug!("Using the native window frame instead of client side decorations");
+        // Libadwaita windows request client side decorations by installing an invisible titlebar.
+        // Removing it lets the windowing system draw the frame.
+        self.set_titlebar(None::<&Widget>);
+        // The window buttons are now provided by the native frame, so don't show them twice.
+        for headerbar in [self.main_header().headerbar(), self.sidebar().headerbar()] {
+            headerbar.set_show_start_title_buttons(false);
+            headerbar.set_show_end_title_buttons(false);
+        }
+        self.add_css_class("native-frame");
     }
 
     fn setup_icon_theme(&self) {

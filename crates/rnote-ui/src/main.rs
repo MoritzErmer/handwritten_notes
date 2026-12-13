@@ -17,6 +17,7 @@ pub(crate) mod canvaswrapper;
 pub(crate) mod colorpicker;
 pub(crate) mod config;
 pub(crate) mod contextmenu;
+pub(crate) mod crashlog;
 pub(crate) mod dialogs;
 pub(crate) mod env;
 pub(crate) mod filetype;
@@ -81,6 +82,7 @@ fn main() -> glib::ExitCode {
     if let Err(e) = setup_gresources() {
         eprintln!("failed to setup gresources, Err: {e:?}");
     }
+    crashlog::install_panic_hook();
 
     let app = RnApp::new();
     app.run()

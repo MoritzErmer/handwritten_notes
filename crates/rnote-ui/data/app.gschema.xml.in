@@ -181,5 +181,10 @@
       <default>true</default>
       <summary>lock the eraser tool</summary>
     </key>
+    <key name="native-window-frame" type="b">
+      <default>true</default>
+      <summary>use the native window frame of the operating system (Windows only)</summary>
+      <description>Lets the operating system draw the window title bar and border, so that features like Snap and split screen work like for any other window. Requires a restart.</description>
+    </key>
   </schema>
 </schemalist>

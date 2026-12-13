@@ -120,7 +120,11 @@ mod imp {
                 .build();
 
             // the order here is important: first files, then text
-            drop_target.set_types(&[gio::File::static_type(), glib::types::Type::STRING]);
+            drop_target.set_types(&[
+                gdk::FileList::static_type(),
+                gio::File::static_type(),
+                glib::types::Type::STRING,
+            ]);
 
             let regular_cursor_icon_name = String::from("cursor-dot-medium");
             let regular_cursor = gdk::Cursor::from_texture(
@@ -1414,7 +1418,46 @@ impl RnCanvas {
                     .transform_point2(Vector2::new(x, y));
                 let mut accept_drop = false;
 
-                if value.is::<gio::File>() {
+                // Multiple dropped files
+                let dropped_files = value
+                    .get::<gdk::FileList>()
+                    .map(|list| list.files())
+                    .ok()
+                    .or_else(|| value.get::<gio::File>().ok().map(|f| vec![f]));
+
+                if let Some(files) = dropped_files
+                    && files.len() > 1
+                {
+                    let (pdfs, others): (Vec<gio::File>, Vec<gio::File>) =
+                        files.into_iter().partition(|f| {
+                            crate::FileType::lookup_file_type(f) == crate::FileType::PdfFile
+                        });
+                    glib::spawn_future_local(clone!(
+                        #[weak]
+                        appwindow,
+                        async move {
+                            for file in others {
+                                appwindow.open_file_w_dialogs(file, None, true).await;
+                            }
+                            if !pdfs.is_empty() {
+                                crate::dialogs::import::dialog_append_pdfs(&appwindow, pdfs)
+                                    .await;
+                            }
+                        }
+                    ));
+                    accept_drop = true;
+                } else if let Ok(list) = value.get::<gdk::FileList>()
+                    && let Some(file) = list.files().into_iter().next()
+                {
+                    glib::spawn_future_local(clone!(
+                        #[weak]
+                        appwindow,
+                        async move {
+                            appwindow.open_file_w_dialogs(file, Some(pos), true).await;
+                        }
+                    ));
+                    accept_drop = true;
+                } else if value.is::<gio::File>() {
                     // In some scenarios, get() can fail with `UnexpectedNone` even though is() returned true, e.g. when dealing with trashed files.
                     match value.get::<gio::File>() {
                         Ok(file) => {

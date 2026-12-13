@@ -13,6 +13,8 @@ use hayro::hayro_syntax;
 use num_traits::ToPrimitive;
 use p2d::math::Vector2;
 use rnote_engine::engine::import::{PdfImportPageSpacing, PdfImportPagesType};
+use std::cell::RefCell;
+use std::rc::Rc;
 use std::sync::Arc;
 use tracing::{debug, error};
 
@@ -697,4 +699,315 @@ pub(crate) async fn dialog_import_xopp_w_prefs(
             "Channel closed before receiving a response from dialog."
         )),
     }
+}
+
+/// Lets the user pick one or more PDF files and appends them to the end of the active document.
+pub(crate) async fn filedialog_append_pdfs(appwindow: &RnAppWindow) {
+    let filter = FileFilter::new();
+    if cfg!(target_os = "windows") {
+        filter.add_pattern("*.pdf");
+    } else {
+        filter.add_mime_type("application/pdf");
+    }
+    filter.add_suffix("pdf");
+    filter.set_name(Some(&gettext("Pdf")));
+
+    let filter_list = gio::ListStore::new::<FileFilter>();
+    filter_list.append(&filter);
+
+    let dialog = FileDialog::builder()
+        .title(gettext("Append PDFs"))
+        .modal(true)
+        .accept_label(gettext("Select"))
+        .filters(&filter_list)
+        .default_filter(&filter)
+        .build();
+
+    if let Some(current_workspace_dir) = appwindow.sidebar().workspacebrowser().dir_list_dir() {
+        dialog.set_initial_folder(Some(&gio::File::for_path(current_workspace_dir)));
+    }
+
+    match dialog.open_multiple_future(Some(appwindow)).await {
+        Ok(files) => {
+            let files = files
+                .iter::<gio::File>()
+                .filter_map(|f| f.ok())
+                .collect::<Vec<gio::File>>();
+            dialog_append_pdfs(appwindow, files).await;
+        }
+        Err(e) => {
+            debug!("Did not append PDFs (Error or dialog dismissed by user), Err: {e:?}");
+        }
+    }
+}
+
+fn file_display_name(file: &gio::File) -> String {
+    file.basename().map_or_else(
+        || gettext("- no file name -"),
+        |s| s.to_string_lossy().to_string(),
+    )
+}
+
+/// Shows a dialog where the order of the PDFs and the import options can be chosen,
+/// then appends all pages of the PDFs to the end of the active document.
+///
+/// Each PDF starts on a new page.
+pub(crate) async fn dialog_append_pdfs(appwindow: &RnAppWindow, mut files: Vec<gio::File>) {
+    if files.is_empty() {
+        return;
+    }
+    let Some(canvas) = appwindow.active_tab_canvas() else {
+        return;
+    };
+    files.sort_by(|a, b| numeric_sort::cmp(&file_display_name(a), &file_display_name(b)));
+    let files = Rc::new(RefCell::new(files));
+
+    let prefs = appwindow
+        .engine_config()
+        .read()
+        .import_prefs
+        .pdf_import_prefs;
+
+    // Build the dialog
+    let dialog = adw::Dialog::builder()
+        .title(gettext("Append PDFs"))
+        .content_width(480)
+        .build();
+    let toolbar_view = adw::ToolbarView::new();
+    let headerbar = adw::HeaderBar::builder()
+        .show_start_title_buttons(false)
+        .show_end_title_buttons(false)
+        .build();
+    let cancel_button = Button::with_label(&gettext("Cancel"));
+    let confirm_button = Button::builder()
+        .label(gettext("Append"))
+        .css_classes(["suggested-action"])
+        .build();
+    headerbar.pack_start(&cancel_button);
+    headerbar.pack_end(&confirm_button);
+    toolbar_view.add_top_bar(&headerbar);
+
+    let page = adw::PreferencesPage::new();
+    let files_group = adw::PreferencesGroup::builder()
+        .title(gettext("Order"))
+        .description(gettext(
+            "The PDFs are appended to the end of the document in this order. Each PDF starts on a new page.",
+        ))
+        .build();
+    let files_listbox = gtk4::ListBox::builder()
+        .selection_mode(gtk4::SelectionMode::None)
+        .css_classes(["boxed-list"])
+        .build();
+    files_group.add(&files_listbox);
+
+    let options_group = adw::PreferencesGroup::builder()
+        .title(gettext("Options"))
+        .build();
+    let one_per_page_row = adw::SwitchRow::builder()
+        .title(gettext("One PDF Page per Document Page"))
+        .subtitle(gettext(
+            "Start every PDF page on a new document page instead of placing them continuously",
+        ))
+        .active(true)
+        .build();
+    let width_row = adw::SpinRow::builder()
+        .title(gettext("Page Width (%)"))
+        .subtitle(gettext("The width of the PDF pages relative to the document format"))
+        .adjustment(&gtk4::Adjustment::new(
+            100.0,
+            10.0,
+            100.0,
+            1.0,
+            10.0,
+            0.0,
+        ))
+        .build();
+    width_row.set_value(100.0);
+    let as_bitmap_row = adw::SwitchRow::builder()
+        .title(gettext("Import as Bitmap Images"))
+        .subtitle(gettext(
+            "Results in smaller files and faster rendering, but text is not as sharp when zooming in",
+        ))
+        .active(matches!(prefs.pages_type, PdfImportPagesType::Bitmap))
+        .build();
+    options_group.add(&one_per_page_row);
+    options_group.add(&width_row);
+    options_group.add(&as_bitmap_row);
+
+    page.add(&files_group);
+    page.add(&options_group);
+    toolbar_view.set_content(Some(&page));
+    dialog.set_child(Some(&toolbar_view));
+
+    // (Re-)populate the file list with move up/down buttons
+    fn populate(listbox: &gtk4::ListBox, files: &Rc<RefCell<Vec<gio::File>>>) {
+        listbox.remove_all();
+        let n = files.borrow().len();
+        for (i, file) in files.borrow().iter().enumerate() {
+            let row = adw::ActionRow::builder()
+                .title(glib::markup_escape_text(&file_display_name(file)))
+                .subtitle(format!("{}.", i + 1))
+                .build();
+            let up = Button::builder()
+                .icon_name("go-up-symbolic")
+                .tooltip_text(gettext("Move Up"))
+                .valign(gtk4::Align::Center)
+                .sensitive(i > 0)
+                .css_classes(["flat"])
+                .build();
+            let down = Button::builder()
+                .icon_name("go-down-symbolic")
+                .tooltip_text(gettext("Move Down"))
+                .valign(gtk4::Align::Center)
+                .sensitive(i + 1 < n)
+                .css_classes(["flat"])
+                .build();
+            let remove = Button::builder()
+                .icon_name("edit-delete-symbolic")
+                .tooltip_text(gettext("Remove"))
+                .valign(gtk4::Align::Center)
+                .css_classes(["flat"])
+                .build();
+            up.connect_clicked(clone!(
+                #[weak]
+                listbox,
+                #[strong]
+                files,
+                move |_| {
+                    files.borrow_mut().swap(i, i - 1);
+                    populate(&listbox, &files);
+                }
+            ));
+            down.connect_clicked(clone!(
+                #[weak]
+                listbox,
+                #[strong]
+                files,
+                move |_| {
+                    files.borrow_mut().swap(i, i + 1);
+                    populate(&listbox, &files);
+                }
+            ));
+            remove.connect_clicked(clone!(
+                #[weak]
+                listbox,
+                #[strong]
+                files,
+                move |_| {
+                    files.borrow_mut().remove(i);
+                    populate(&listbox, &files);
+                }
+            ));
+            row.add_suffix(&up);
+            row.add_suffix(&down);
+            row.add_suffix(&remove);
+            listbox.append(&row);
+        }
+    }
+    populate(&files_listbox, &files);
+
+    // Responses
+    let (tx, mut rx) = futures::channel::mpsc::unbounded::<bool>();
+    let tx_cancel = tx.clone();
+    let tx_confirm = tx.clone();
+    let tx_close = tx;
+    cancel_button.connect_clicked(move |_| {
+        let _ = tx_cancel.unbounded_send(false);
+    });
+    confirm_button.connect_clicked(move |_| {
+        let _ = tx_confirm.unbounded_send(true);
+    });
+    dialog.connect_closed(move |_| {
+        let _ = tx_close.unbounded_send(false);
+    });
+    dialog.set_focus(Some(&confirm_button));
+    dialog.present(appwindow.root().as_ref());
+
+    let confirmed = rx.next().await.unwrap_or(false);
+    dialog.close();
+    if !confirmed {
+        return;
+    }
+
+    let files = files.borrow().clone();
+    let mut import_prefs = prefs;
+    import_prefs.adjust_document = false;
+    import_prefs.page_width_perc = width_row.value();
+    import_prefs.page_spacing = if one_per_page_row.is_active() {
+        PdfImportPageSpacing::OnePerDocumentPage
+    } else {
+        PdfImportPageSpacing::Continuous
+    };
+    import_prefs.pages_type = if as_bitmap_row.is_active() {
+        PdfImportPagesType::Bitmap
+    } else {
+        PdfImportPagesType::Vector
+    };
+    // Remember the choices for the next time
+    appwindow
+        .engine_config()
+        .write()
+        .import_prefs
+        .pdf_import_prefs
+        .pages_type = import_prefs.pages_type;
+
+    appwindow.overlays().progressbar_start_pulsing();
+    let mut n_failed = 0;
+    let mut n_imported = 0;
+    for file in files.iter() {
+        let (password, cancel) = pdf_encryption_check_and_dialog(appwindow, file).await;
+        if cancel {
+            continue;
+        }
+        match append_pdf(&canvas, file, password, import_prefs).await {
+            Ok(()) => n_imported += 1,
+            Err(e) => {
+                error!(
+                    "Appending PDF '{}' failed, Err: {e:?}",
+                    file_display_name(file)
+                );
+                n_failed += 1;
+            }
+        }
+    }
+    if n_failed > 0 {
+        appwindow.overlays().progressbar_abort();
+        appwindow.overlays().dispatch_toast_error(
+            &gettext("{} PDF(s) could not be appended").replace("{}", &n_failed.to_string()),
+        );
+    } else {
+        appwindow.overlays().progressbar_finish();
+    }
+    if n_imported > 0 {
+        appwindow.overlays().dispatch_toast_text(
+            &gettext("Appended {} PDF(s)").replace("{}", &n_imported.to_string()),
+            Some(std::time::Duration::from_secs(3)),
+        );
+    }
+}
+
+async fn append_pdf(
+    canvas: &RnCanvas,
+    file: &gio::File,
+    password: Option<String>,
+    import_prefs: rnote_engine::engine::import::PdfImportPrefs,
+) -> anyhow::Result<()> {
+    let (bytes, _) = file.load_bytes_future().await?;
+    let receiver = {
+        let engine = canvas.engine_ref();
+        let pos = engine.doc_append_pos();
+        engine.generate_pdf_pages_from_bytes_w_prefs(
+            bytes.to_vec(),
+            pos,
+            None,
+            password,
+            import_prefs,
+        )
+    };
+    let strokes = receiver.await??;
+    let widget_flags = canvas
+        .engine_mut()
+        .import_generated_content_w_options(strokes, false, false);
+    canvas.emit_handle_widget_flags(widget_flags);
+    Ok(())
 }

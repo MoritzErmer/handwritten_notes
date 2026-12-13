@@ -60,6 +60,13 @@
                       </object>
                     </child>
                     <child>
+                      <object class="AdwSwitchRow" id="general_native_window_frame_row">
+                        <property name="visible">false</property>
+                        <property name="title" translatable="yes">Native Window Frame</property>
+                        <property name="subtitle" translatable="yes">Let the system draw the window frame, so that Snap and split screen work like for any other window. Requires a restart.</property>
+                      </object>
+                    </child>
+                    <child>
                       <object class="AdwSwitchRow" id="general_optimize_epd_row">
                         <property name="title" translatable="yes">Optimize for E-Paper Displays</property>
                         <property name="subtitle" translatable="yes">Changes certain UI elements and modifies behaviour

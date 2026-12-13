@@ -18,7 +18,7 @@ use rnote_engine::ext::GraphenePointExt;
 use rnote_engine::pens::PenStyle;
 use rnote_engine::strokes::resize::{ImageSizeOption, Resize};
 use rnote_engine::strokes::textstroke::TextAttribute;
-use rnote_engine::{Camera, Engine};
+use rnote_engine::{Camera, Engine, WidgetFlags};
 use std::path::PathBuf;
 use std::str::FromStr;
 use std::time::Instant;
@@ -85,6 +85,16 @@ impl RnAppWindow {
         self.add_action(&action_resize_to_fit_content);
         let action_return_origin_page = gio::SimpleAction::new("return-origin-page", None);
         self.add_action(&action_return_origin_page);
+        let action_go_to_page = gio::SimpleAction::new("go-to-page", None);
+        self.add_action(&action_go_to_page);
+        let action_next_page = gio::SimpleAction::new("next-page", None);
+        self.add_action(&action_next_page);
+        let action_prev_page = gio::SimpleAction::new("prev-page", None);
+        self.add_action(&action_prev_page);
+        let action_first_page = gio::SimpleAction::new("first-page", None);
+        self.add_action(&action_first_page);
+        let action_last_page = gio::SimpleAction::new("last-page", None);
+        self.add_action(&action_last_page);
         let action_selection_trash = gio::SimpleAction::new("selection-trash", None);
         self.add_action(&action_selection_trash);
         let action_selection_duplicate = gio::SimpleAction::new("selection-duplicate", None);
@@ -109,6 +119,10 @@ impl RnAppWindow {
         self.add_action(&action_print_doc);
         let action_import_file = gio::SimpleAction::new("import-file", None);
         self.add_action(&action_import_file);
+        let action_append_pdfs = gio::SimpleAction::new("append-pdfs", None);
+        self.add_action(&action_append_pdfs);
+        let action_quick_export_pdf = gio::SimpleAction::new("quick-export-pdf", None);
+        self.add_action(&action_quick_export_pdf);
         let action_export_doc = gio::SimpleAction::new("export-doc", None);
         self.add_action(&action_export_doc);
         let action_export_doc_pages = gio::SimpleAction::new("export-doc-pages", None);
@@ -359,16 +373,8 @@ impl RnAppWindow {
                     }
                 };
 
-                let Some(canvas) = appwindow.active_tab_canvas() else {
-                    return;
-                };
-                // don't change the style if the current style with override is already the same
-                // (e.g. when switched to from the pen button, not by clicking the pen page)
-                if pen_style != canvas.engine_ref().current_pen_style_w_override() {
-                    let mut widget_flags = canvas.engine_mut().change_pen_style(pen_style);
-                    widget_flags |= canvas.engine_mut().change_pen_style_override(None);
-                    appwindow.handle_widget_flags(widget_flags, &canvas);
-                }
+                // respects the pen mode locks and protects the eraser button mapping
+                appwindow.set_pen_style_with_lock(pen_style);
                 action.set_state(&pen_style_str.to_variant());
             }
         ));
@@ -831,6 +837,42 @@ impl RnAppWindow {
             }
         ));
 
+        // Page navigation
+        action_go_to_page.connect_activate(clone!(
+            #[weak(rename_to=appwindow)]
+            self,
+            move |_, _| {
+                appwindow.main_header().open_go_to_page();
+            }
+        ));
+        let page_nav = |appwindow: &RnAppWindow, f: &dyn Fn(&mut Engine) -> WidgetFlags| {
+            let Some(canvas) = appwindow.active_tab_canvas() else {
+                return;
+            };
+            let widget_flags = f(&mut canvas.engine_mut());
+            appwindow.handle_widget_flags(widget_flags, &canvas);
+        };
+        action_next_page.connect_activate(clone!(
+            #[weak(rename_to=appwindow)]
+            self,
+            move |_, _| page_nav(&appwindow, &|e| e.go_to_page_relative(1))
+        ));
+        action_prev_page.connect_activate(clone!(
+            #[weak(rename_to=appwindow)]
+            self,
+            move |_, _| page_nav(&appwindow, &|e| e.go_to_page_relative(-1))
+        ));
+        action_first_page.connect_activate(clone!(
+            #[weak(rename_to=appwindow)]
+            self,
+            move |_, _| page_nav(&appwindow, &|e| e.go_to_page(0))
+        ));
+        action_last_page.connect_activate(clone!(
+            #[weak(rename_to=appwindow)]
+            self,
+            move |_, _| page_nav(&appwindow, &|e| e.go_to_page(usize::MAX))
+        ));
+
         // New doc
         action_new_doc.connect_activate(clone!(
             #[weak(rename_to=appwindow)]
@@ -985,6 +1027,41 @@ impl RnAppWindow {
         ));
 
         // Import
+        // Export the document as PDF with one click
+        action_quick_export_pdf.connect_activate(clone!(
+            #[weak(rename_to=appwindow)]
+            self,
+            move |_, _| {
+                let Some(canvas) = appwindow.active_tab_canvas() else {
+                    return;
+                };
+                glib::spawn_future_local(clone!(
+                    #[weak]
+                    appwindow,
+                    #[weak]
+                    canvas,
+                    async move {
+                        dialogs::export::quick_export_doc_as_pdf(&appwindow, &canvas).await;
+                    }
+                ));
+            }
+        ));
+
+        // Append one or more PDFs to the end of the document
+        action_append_pdfs.connect_activate(clone!(
+            #[weak(rename_to=appwindow)]
+            self,
+            move |_, _| {
+                glib::spawn_future_local(clone!(
+                    #[weak]
+                    appwindow,
+                    async move {
+                        dialogs::import::filedialog_append_pdfs(&appwindow).await;
+                    }
+                ));
+            }
+        ));
+
         action_import_file.connect_activate(clone!(
             #[weak(rename_to=appwindow)]
             self,
@@ -1210,6 +1287,13 @@ impl RnAppWindow {
         app.set_accels_for_action("win.zoom-reset", &["<Ctrl>0", "<Ctrl>KP_0"]);
         app.set_accels_for_action("win.zoom-out", &["<Ctrl>minus", "<Ctrl>KP_Subtract"]);
         app.set_accels_for_action("win.import-file", &["<Ctrl><Shift>i"]);
+        app.set_accels_for_action("win.append-pdfs", &["<Ctrl><Shift>p"]);
+        app.set_accels_for_action("win.quick-export-pdf", &["<Ctrl>e"]);
+        app.set_accels_for_action("win.go-to-page", &["<Ctrl>g"]);
+        app.set_accels_for_action("win.next-page", &["<Alt>Page_Down"]);
+        app.set_accels_for_action("win.prev-page", &["<Alt>Page_Up"]);
+        app.set_accels_for_action("win.first-page", &["<Alt>Home"]);
+        app.set_accels_for_action("win.last-page", &["<Alt>End"]);
         app.set_accels_for_action("win.undo", &["<Ctrl>z"]);
         app.set_accels_for_action("win.redo", &["<Ctrl><Shift>z"]);
         app.set_accels_for_action("win.clipboard-copy", &["<Ctrl>c"]);

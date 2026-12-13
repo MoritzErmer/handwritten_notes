@@ -1347,3 +1347,76 @@ pub(crate) async fn filechooser_export_engine_config(appwindow: &RnAppWindow, ca
         }
     }
 }
+
+/// Quickly exports the document as PDF, without the export preferences dialog.
+///
+/// If the document is saved, the PDF is written next to it with the same name (an existing PDF with that name is
+/// replaced). Otherwise the user is asked where to save it.
+pub(crate) async fn quick_export_doc_as_pdf(appwindow: &RnAppWindow, canvas: &RnCanvas) {
+    let mut export_prefs = appwindow
+        .engine_config()
+        .read()
+        .export_prefs
+        .doc_export_prefs;
+    export_prefs.export_format = DocExportFormat::Pdf;
+
+    let file = match canvas.output_file().and_then(|f| f.path()) {
+        Some(rnote_path) => gio::File::for_path(rnote_path.with_extension("pdf")),
+        None => {
+            let filedialog = create_filedialog_export_doc(appwindow, canvas, &export_prefs);
+            match filedialog.save_future(Some(appwindow)).await {
+                Ok(f) => f,
+                Err(e) => {
+                    debug!("Did not export document as PDF (Error or dialog dismissed by user), Err: {e:?}");
+                    return;
+                }
+            }
+        }
+    };
+
+    appwindow.overlays().progressbar_start_pulsing();
+    let file_title = crate::utils::default_file_title_for_export(
+        Some(file.clone()),
+        Some(&canvas::OUTPUT_FILE_NEW_TITLE),
+        None,
+    );
+    if let Err(e) = canvas
+        .export_doc(&file, file_title, Some(export_prefs))
+        .await
+    {
+        error!("Quick PDF export failed, Err: `{e:?}`");
+        appwindow
+            .overlays()
+            .dispatch_toast_error(&gettext("Exporting document failed"));
+        appwindow.overlays().progressbar_abort();
+        return;
+    }
+    appwindow.overlays().progressbar_finish();
+
+    let file_name = file
+        .basename()
+        .map(|p| p.to_string_lossy().to_string())
+        .unwrap_or_default();
+    appwindow.overlays().dispatch_toast_w_button(
+        &gettext("Exported as “{}”").replace("{}", &file_name),
+        &gettext("Open"),
+        clone!(
+            #[weak]
+            appwindow,
+            #[strong]
+            file,
+            move |_| {
+                let Some(path) = file.path() else {
+                    return;
+                };
+                if let Err(e) = open::that_detached(&path) {
+                    error!("Opening the exported PDF '{}' failed, Err: {e:?}", path.display());
+                    appwindow
+                        .overlays()
+                        .dispatch_toast_error(&gettext("Failed to open the exported file"));
+                }
+            }
+        ),
+        crate::overlays::TEXT_TOAST_TIMEOUT_DEFAULT,
+    );
+}

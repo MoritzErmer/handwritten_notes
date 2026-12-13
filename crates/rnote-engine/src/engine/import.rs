@@ -229,17 +229,30 @@ impl Engine {
         page_range: Option<Range<usize>>,
         password: Option<String>,
     ) -> oneshot::Receiver<anyhow::Result<Vec<(Stroke, Option<StrokeLayer>)>>> {
+        let pdf_import_prefs = self.config.read().import_prefs.pdf_import_prefs;
+        self.generate_pdf_pages_from_bytes_w_prefs(
+            bytes,
+            insert_pos,
+            page_range,
+            password,
+            pdf_import_prefs,
+        )
+    }
+
+    /// Generate strokes from the pdf bytes with the given import preferences
+    /// instead of the ones from the engine config.
+    pub fn generate_pdf_pages_from_bytes_w_prefs(
+        &self,
+        bytes: Vec<u8>,
+        insert_pos: Vector2,
+        page_range: Option<Range<usize>>,
+        password: Option<String>,
+        pdf_import_prefs: PdfImportPrefs,
+    ) -> oneshot::Receiver<anyhow::Result<Vec<(Stroke, Option<StrokeLayer>)>>> {
         let (oneshot_sender, oneshot_receiver) =
             oneshot::channel::<anyhow::Result<Vec<(Stroke, Option<StrokeLayer>)>>>();
-        let pdf_import_prefs = self.config.read().import_prefs.pdf_import_prefs;
         let format = self.document.config.format;
-        let insert_pos = if self
-            .config
-            .read()
-            .import_prefs
-            .pdf_import_prefs
-            .adjust_document
-        {
+        let insert_pos = if pdf_import_prefs.adjust_document {
             Vector2::ZERO
         } else {
             insert_pos
@@ -289,17 +302,48 @@ impl Engine {
         oneshot_receiver
     }
 
+    /// The position where content can be appended to the end of the document, starting on a new page.
+    ///
+    /// This is the top-left corner of the first page below all existing content, in document coordinate space.
+    pub fn doc_append_pos(&self) -> Vector2 {
+        let doc_origin = Vector2::new(self.document.x, self.document.y);
+        let page_height = self.document.config.format.height();
+        let keys = self.store.stroke_keys_as_rendered();
+        let Some(content_bounds) = self.store.bounds_for_strokes(&keys) else {
+            return doc_origin;
+        };
+        let y = if page_height > 0.0 {
+            let pages_above = ((content_bounds.maxs.y - doc_origin.y) / page_height)
+                .ceil()
+                .max(0.0);
+            doc_origin.y + pages_above * page_height
+        } else {
+            content_bounds.maxs.y
+        };
+        Vector2::new(doc_origin.x, y)
+    }
+
     /// Import the generated strokes into the store.
     pub fn import_generated_content(
         &mut self,
         strokes: Vec<(Stroke, Option<StrokeLayer>)>,
         adjust_document: bool,
     ) -> WidgetFlags {
+        self.import_generated_content_w_options(strokes, adjust_document, !adjust_document)
+    }
+
+    /// Import the generated strokes into the store, specifying whether the document should be adjusted and whether
+    /// the imported strokes should be selected.
+    pub fn import_generated_content_w_options(
+        &mut self,
+        strokes: Vec<(Stroke, Option<StrokeLayer>)>,
+        adjust_document: bool,
+        select: bool,
+    ) -> WidgetFlags {
         let mut widget_flags = WidgetFlags::default();
         if strokes.is_empty() {
             return widget_flags;
         }
-        let select = !adjust_document;
 
         // we need to always deselect all strokes. Even tough changing the pen style deselects too, it does only when
         // the pen is actually different.

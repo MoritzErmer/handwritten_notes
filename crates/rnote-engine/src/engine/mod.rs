@@ -633,6 +633,52 @@ impl Engine {
         self.camera_set_offset_expand(new_offset)
     }
 
+    /// The bounds of all pages of the document in reading order, in document coordinate space.
+    pub fn doc_pages_bounds(&self) -> Vec<Aabb> {
+        self.document.pages_bounds(SplitOrder::RowMajor)
+    }
+
+    /// The number of pages of the document.
+    pub fn doc_page_count(&self) -> usize {
+        self.doc_pages_bounds().len()
+    }
+
+    /// The index of the page that is currently the most visible in the viewport.
+    ///
+    /// Returns `None` if the document has no pages.
+    pub fn doc_current_page_index(&self) -> Option<usize> {
+        let viewport = self.camera.viewport();
+        current_page_index(&self.doc_pages_bounds(), viewport)
+    }
+
+    /// Moves the view to the start of the page with the given index.
+    ///
+    /// The index is clamped to the valid range.
+    pub fn go_to_page(&mut self, index: usize) -> WidgetFlags {
+        let pages = self.doc_pages_bounds();
+        let Some(page) = pages.get(index.min(pages.len().saturating_sub(1))) else {
+            return WidgetFlags::default();
+        };
+        let total_zoom = self.camera.total_zoom();
+        let viewport = self.camera.viewport();
+        let mut offset = self.camera.offset();
+        offset.y = (page.mins.y - Document::SHADOW_WIDTH) * total_zoom;
+        // Only move horizontally if the page is not already horizontally in view
+        if page.maxs.x < viewport.mins.x || page.mins.x > viewport.maxs.x {
+            offset.x = (page.mins.x - Document::SHADOW_WIDTH) * total_zoom;
+        }
+        self.camera_set_offset_expand(offset)
+    }
+
+    /// Moves the view by the given number of pages relative to the current page.
+    pub fn go_to_page_relative(&mut self, delta: isize) -> WidgetFlags {
+        let Some(current) = self.doc_current_page_index() else {
+            return WidgetFlags::default();
+        };
+        let target = current.saturating_add_signed(delta);
+        self.go_to_page(target)
+    }
+
     /// Resize the doc when in autoexpanding layouts. called e.g. when finishing a new stroke.
     ///
     /// Background rendering then needs to be updated.
@@ -909,5 +955,71 @@ impl Engine {
     pub fn current_pen_style_w_override(&self) -> PenStyle {
         self.penholder
             .current_pen_style_w_override(&engine_view!(self))
+    }
+}
+
+/// The index of the page that has the largest visible area in the viewport.
+///
+/// If no page is visible, the page closest to the viewport center is returned.
+fn current_page_index(pages: &[Aabb], viewport: Aabb) -> Option<usize> {
+    if pages.is_empty() {
+        return None;
+    }
+    let visible_area = |page: &Aabb| -> f64 {
+        let w = page.maxs.x.min(viewport.maxs.x) - page.mins.x.max(viewport.mins.x);
+        let h = page.maxs.y.min(viewport.maxs.y) - page.mins.y.max(viewport.mins.y);
+        if w > 0.0 && h > 0.0 { w * h } else { 0.0 }
+    };
+    let mut best: Option<(usize, f64)> = None;
+    for (i, page) in pages.iter().enumerate() {
+        let area = visible_area(page);
+        if area > 0.0 && best.map(|(_, a)| area > a).unwrap_or(true) {
+            best = Some((i, area));
+        }
+    }
+    if let Some((i, _)) = best {
+        return Some(i);
+    }
+    let center = viewport.center();
+    pages
+        .iter()
+        .enumerate()
+        .map(|(i, page)| (i, (page.center() - center).length()))
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(i, _)| i)
+}
+
+#[cfg(test)]
+mod page_navigation_tests {
+    use super::*;
+
+    fn pages(n: usize) -> Vec<Aabb> {
+        (0..n)
+            .map(|i| {
+                Aabb::new(
+                    Vector2::new(0.0, i as f64 * 100.0),
+                    Vector2::new(80.0, (i + 1) as f64 * 100.0),
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn current_page_largest_visible_area() {
+        let pages = pages(5);
+        // viewport mostly covering page 2
+        let viewport = Aabb::new(Vector2::new(0.0, 190.0), Vector2::new(80.0, 280.0));
+        assert_eq!(current_page_index(&pages, viewport), Some(2));
+        // viewport mostly covering page 1
+        let viewport = Aabb::new(Vector2::new(0.0, 110.0), Vector2::new(80.0, 210.0));
+        assert_eq!(current_page_index(&pages, viewport), Some(1));
+    }
+
+    #[test]
+    fn current_page_outside_of_pages() {
+        let pages = pages(3);
+        let viewport = Aabb::new(Vector2::new(0.0, 1000.0), Vector2::new(80.0, 1100.0));
+        assert_eq!(current_page_index(&pages, viewport), Some(2));
+        assert_eq!(current_page_index(&[], viewport), None);
     }
 }

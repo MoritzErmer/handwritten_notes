@@ -142,22 +142,22 @@ impl RnPensSideBar {
                     if let Some(child_name) = sidebar_stack.visible_child_name() {
                         match child_name.to_value().get::<String>().unwrap().as_str() {
                             "brush_page" => {
-                                appwindow.set_pen_style(PenStyle::Brush);
+                                appwindow.set_pen_style_with_lock(PenStyle::Brush);
                             }
                             "shaper_page" => {
-                                appwindow.set_pen_style(PenStyle::Shaper);
+                                appwindow.set_pen_style_with_lock(PenStyle::Shaper);
                             }
                             "typewriter_page" => {
-                                appwindow.set_pen_style(PenStyle::Typewriter);
+                                appwindow.set_pen_style_with_lock(PenStyle::Typewriter);
                             }
                             "eraser_page" => {
-                                appwindow.set_pen_style(PenStyle::Eraser);
+                                appwindow.set_pen_style_with_lock(PenStyle::Eraser);
                             }
                             "selector_page" => {
-                                appwindow.set_pen_style(PenStyle::Selector);
+                                appwindow.set_pen_style_with_lock(PenStyle::Selector);
                             }
                             "tools_page" => {
-                                appwindow.set_pen_style(PenStyle::Tools);
+                                appwindow.set_pen_style_with_lock(PenStyle::Tools);
                             }
                             _ => {}
                         };
