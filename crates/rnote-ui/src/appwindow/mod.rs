@@ -2,6 +2,8 @@
 mod actions;
 mod appsettings;
 mod imp;
+#[cfg(target_os = "windows")]
+mod win32frame;
 
 // Imports
 use crate::{
@@ -357,6 +359,21 @@ impl RnAppWindow {
         }
         self.add_css_class("native-frame");
 
+        // Let Windows decide the size and position of the maximized window, see `win32frame`.
+        #[cfg(target_os = "windows")]
+        {
+            let wrap = |appwindow: &Self| {
+                if let Some(hwnd) = appwindow.hwnd() {
+                    // SAFETY: valid window handle of this window, called from the main thread.
+                    unsafe { win32frame::use_system_maximized_geometry(hwnd) };
+                }
+            };
+            if self.is_realized() {
+                wrap(self);
+            }
+            self.connect_realize(wrap);
+        }
+
         // The window is maximized and restored by the system title bar. GTK's own title bar gestures would call
         // `gtk_window_maximize()` instead, which has to be avoided (see `maximize_native()`).
         if let Some(settings) = gtk4::Settings::default() {
@@ -381,6 +398,24 @@ impl RnAppWindow {
         });
     }
 
+    /// The native window handle of the app window, if it is realized.
+    #[cfg(target_os = "windows")]
+    fn hwnd(&self) -> Option<*mut std::ffi::c_void> {
+        use glib::translate::ToGlibPtr;
+
+        unsafe extern "C" {
+            fn gdk_win32_surface_get_handle(
+                surface: *mut gdk::ffi::GdkSurface,
+            ) -> *mut std::ffi::c_void;
+        }
+
+        let surface = self.surface()?;
+        let surface_ptr: *mut gdk::ffi::GdkSurface = surface.to_glib_none().0;
+        // SAFETY: the surface is a valid toplevel surface of this window and stays alive during the call.
+        let hwnd = unsafe { gdk_win32_surface_get_handle(surface_ptr) };
+        (!hwnd.is_null()).then_some(hwnd)
+    }
+
     /// Maximize the window through the system instead of `gtk_window_maximize()`.
     ///
     /// GTK on Windows remembers a maximize request in the window's toplevel layout and from then on forces every
@@ -392,27 +427,15 @@ impl RnAppWindow {
     pub(crate) fn maximize_native(&self) {
         #[cfg(target_os = "windows")]
         {
-            use glib::translate::ToGlibPtr;
-
-            unsafe extern "C" {
-                fn gdk_win32_surface_get_handle(
-                    surface: *mut gdk::ffi::GdkSurface,
-                ) -> *mut std::ffi::c_void;
-            }
             #[link(name = "user32")]
             unsafe extern "system" {
                 fn ShowWindow(hwnd: *mut std::ffi::c_void, cmd_show: i32) -> i32;
             }
             const SW_MAXIMIZE: i32 = 3;
 
-            let Some(surface) = self.surface() else {
-                return;
-            };
-            let surface_ptr: *mut gdk::ffi::GdkSurface = surface.to_glib_none().0;
-            // SAFETY: the surface is a valid toplevel surface of this window and stays alive during the calls.
-            unsafe {
-                let hwnd = gdk_win32_surface_get_handle(surface_ptr);
-                if !hwnd.is_null() {
+            if let Some(hwnd) = self.hwnd() {
+                // SAFETY: valid window handle of this window, called from the main thread.
+                unsafe {
                     ShowWindow(hwnd, SW_MAXIMIZE);
                 }
             }
