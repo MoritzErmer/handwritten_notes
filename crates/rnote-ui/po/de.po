@@ -3312,3 +3312,151 @@ msgstr "weiss"
 
 #~ msgid "Export Sheet"
 #~ msgstr "Blatt exportieren"
+
+# Added in this fork
+msgid "_Append PDFs…"
+msgstr "PDFs _anhängen…"
+
+msgid "Export as P_DF"
+msgstr "Als P_DF exportieren"
+
+msgid "Previous Page (Alt+Page Up)"
+msgstr "Vorherige Seite (Alt+Bild auf)"
+
+msgid "Go to Page (Ctrl+G)"
+msgstr "Gehe zu Seite (Strg+G)"
+
+msgid "Go"
+msgstr "Los"
+
+msgid "First Page"
+msgstr "Erste Seite"
+
+msgid "Last Page"
+msgstr "Letzte Seite"
+
+msgid "Enter a page number and press Enter"
+msgstr "Seitenzahl eingeben und Eingabetaste drücken"
+
+msgid "Next Page (Alt+Page Down)"
+msgstr "Nächste Seite (Alt+Bild ab)"
+
+msgid "Export as PDF (Ctrl+E)"
+msgstr "Als PDF exportieren (Strg+E)"
+
+msgid "Highlighter"
+msgstr "Textmarker"
+
+msgid "Opacity (%)"
+msgstr "Deckkraft (%)"
+
+msgid "How strongly the highlighter covers the content below"
+msgstr "Wie stark der Textmarker den Inhalt darunter überdeckt"
+
+msgid "Hold to Shape"
+msgstr "Halten für Form"
+
+msgid "Draw a line, rectangle, triangle or circle and keep the pen still at the end to straighten it"
+msgstr "Eine Linie, ein Rechteck, Dreieck oder einen Kreis zeichnen und den Stift am Ende ruhig halten, um die Form zu begradigen"
+
+msgid "Hold Duration (ms)"
+msgstr "Haltedauer (ms)"
+
+msgid "How long the pen must be held still"
+msgstr "Wie lange der Stift ruhig gehalten werden muss"
+
+msgid "Native Window Frame"
+msgstr "Systemeigener Fensterrahmen"
+
+msgid "Let the system draw the window frame, so that Snap and split screen work like for any other window. Requires a restart."
+msgstr "Das System zeichnet den Fensterrahmen, damit Andocken und geteilter Bildschirm wie bei jedem anderen Fenster funktionieren. Erfordert einen Neustart."
+
+msgid "Detected Pen Input"
+msgstr "Erkannte Stifteingabe"
+
+msgid "Touch the canvas with the pen, holding one of its buttons, to see how it is recognized"
+msgstr "Mit dem Stift die Zeichenfläche berühren und dabei eine Stifttaste halten, um zu sehen, wie sie erkannt wird"
+
+msgid "Rnote closed unexpectedly last time. A crash log was saved."
+msgstr "Rnote wurde beim letzten Mal unerwartet beendet. Ein Absturzprotokoll wurde gespeichert."
+
+msgid "Open Folder"
+msgstr "Ordner öffnen"
+
+msgid "Exported as “{}”"
+msgstr "Exportiert als „{}“"
+
+msgid "Failed to open the exported file"
+msgstr "Die exportierte Datei konnte nicht geöffnet werden"
+
+msgid "Append PDFs"
+msgstr "PDFs anhängen"
+
+msgid "Append"
+msgstr "Anhängen"
+
+msgid "Order"
+msgstr "Reihenfolge"
+
+msgid "The PDFs are appended to the end of the document in this order. Each PDF starts on a new page."
+msgstr "Die PDFs werden in dieser Reihenfolge an das Ende des Dokuments angehängt. Jedes PDF beginnt auf einer neuen Seite."
+
+msgid "Options"
+msgstr "Optionen"
+
+msgid "One PDF Page per Document Page"
+msgstr "Eine PDF-Seite pro Dokumentseite"
+
+msgid "Start every PDF page on a new document page instead of placing them continuously"
+msgstr "Jede PDF-Seite auf einer neuen Dokumentseite beginnen, statt sie fortlaufend anzuordnen"
+
+msgid "The width of the PDF pages relative to the document format"
+msgstr "Die Breite der PDF-Seiten relativ zum Dokumentformat"
+
+msgid "Import as Bitmap Images"
+msgstr "Als Bitmap-Bilder importieren"
+
+msgid "Results in smaller files and faster rendering, but text is not as sharp when zooming in"
+msgstr "Ergibt kleinere Dateien und schnellere Darstellung, aber Text ist beim Vergrößern weniger scharf"
+
+msgid "Move Up"
+msgstr "Nach oben"
+
+msgid "Move Down"
+msgstr "Nach unten"
+
+msgid "Remove"
+msgstr "Entfernen"
+
+msgid "{} PDF(s) could not be appended"
+msgstr "{} PDF(s) konnten nicht angehängt werden"
+
+msgid "Appended {} PDF(s)"
+msgstr "{} PDF(s) angehängt"
+
+msgid "of {}"
+msgstr "von {}"
+
+msgid "Set the action for the lower pen button,\nwhile the pen touches the screen"
+msgstr "Aktion für die untere Stifttaste festlegen,\nwährend der Stift den Bildschirm berührt"
+
+msgid "On Windows most pens report their upper button as eraser.\nIts tool is set with “Tool for the eraser action” below"
+msgstr "Unter Windows melden die meisten Stifte ihre obere Taste als Radierer.\nIhr Werkzeug wird unten bei „Werkzeug für die Radierer-Aktion“ festgelegt"
+
+msgid "Tool for the eraser action and the upper pen button"
+msgstr "Werkzeug für die Radierer-Aktion und die obere Stifttaste"
+
+msgid "Pen tip"
+msgstr "Stiftspitze"
+
+msgid "Eraser (uses the tool for the eraser action)"
+msgstr "Radierer (nutzt das Werkzeug für die Radierer-Aktion)"
+
+msgid "Stylus primary button"
+msgstr "Primäre Stifttaste"
+
+msgid "Stylus secondary button"
+msgstr "Sekundäre Stifttaste"
+
+msgid "Pen button {} (not supported)"
+msgstr "Stifttaste {} (nicht unterstützt)"
