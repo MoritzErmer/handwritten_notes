@@ -6,6 +6,15 @@ name: Build Windows Installer
   release:
     types: [published]
   workflow_dispatch:
+  # Build an installer for every change on the development branch of this fork,
+  # it can be downloaded from the workflow run's artifacts.
+  push:
+    branches:
+      - "claude/gracious-cori-3phyaj"
+
+concurrency:
+  group: win-installer-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
