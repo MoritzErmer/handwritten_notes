@@ -168,13 +168,6 @@ pub(crate) fn setup_env() -> anyhow::Result<()> {
             unsafe { _putenv_s(c"PANGOCAIRO_BACKEND".as_ptr(), c"fc".as_ptr()) };
         }
 
-        // Let Windows draw the window frame of regular (non-libadwaita) windows.
-        // Client side decorations break Snap Layouts and split screen on Windows.
-        // The main window opts out of client side decorations separately, see `RnAppWindow::setup_native_window_frame()`.
-        if std::env::var_os("GTK_CSD").is_none() {
-            unsafe { std::env::set_var("GTK_CSD", "0") };
-        }
-
         //unsafe { std::env::set_var("RUST_LOG", "rnote=debug,rnote-cli=debug,rnote-engine=debug,rnote-compose=debug") };
     } else if cfg!(target_os = "macos") {
         let canonicalized_exec_dir = exec_parent_dir()?.canonicalize()?;

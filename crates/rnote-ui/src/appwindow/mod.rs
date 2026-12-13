@@ -283,8 +283,6 @@ impl RnAppWindow {
         imp.sidebar.get().init(self);
         imp.main_header.get().init(self);
 
-        self.setup_native_window_frame();
-
         // actions and settings AFTER widget inits
         self.setup_icon_theme();
         self.setup_actions();
@@ -332,40 +330,6 @@ impl RnAppWindow {
                 None,
             );
         }
-    }
-
-    /// Whether the native window frame of the OS should be used instead of client side decorations.
-    ///
-    /// Only has an effect on Windows, where client side decorations prevent the window from behaving like a normal
-    /// window (Snap Layouts, split screen, dragging to the screen edges).
-    pub(crate) fn native_window_frame_enabled(&self) -> bool {
-        if !cfg!(target_os = "windows") {
-            return false;
-        }
-        if let Some(value) = std::env::var_os("RNOTE_NATIVE_WINDOW_FRAME") {
-            return value != "0";
-        }
-        self.app()
-            .app_settings()
-            .map(|s| s.boolean("native-window-frame"))
-            .unwrap_or(true)
-    }
-
-    /// Switches to the native window frame when enabled. Must be called before the window is realized.
-    fn setup_native_window_frame(&self) {
-        if !self.native_window_frame_enabled() {
-            return;
-        }
-        debug!("Using the native window frame instead of client side decorations");
-        // Libadwaita windows request client side decorations by installing an invisible titlebar.
-        // Removing it lets the windowing system draw the frame.
-        self.set_titlebar(None::<&Widget>);
-        // The window buttons are now provided by the native frame, so don't show them twice.
-        for headerbar in [self.main_header().headerbar(), self.sidebar().headerbar()] {
-            headerbar.set_show_start_title_buttons(false);
-            headerbar.set_show_end_title_buttons(false);
-        }
-        self.add_css_class("native-frame");
     }
 
     fn setup_icon_theme(&self) {

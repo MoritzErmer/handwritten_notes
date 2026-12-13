@@ -3365,12 +3365,6 @@ msgstr "Haltedauer (ms)"
 msgid "How long the pen must be held still"
 msgstr "Wie lange der Stift ruhig gehalten werden muss"
 
-msgid "Native Window Frame"
-msgstr "Systemeigener Fensterrahmen"
-
-msgid "Let the system draw the window frame, so that Snap and split screen work like for any other window. Requires a restart."
-msgstr "Das System zeichnet den Fensterrahmen, damit Andocken und geteilter Bildschirm wie bei jedem anderen Fenster funktionieren. Erfordert einen Neustart."
-
 msgid "Detected Pen Input"
 msgstr "Erkannte Stifteingabe"
 

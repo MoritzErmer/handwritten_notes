@@ -44,8 +44,6 @@ mod imp {
         #[template_child]
         pub(crate) general_show_scrollbars_row: TemplateChild<adw::SwitchRow>,
         #[template_child]
-        pub(crate) general_native_window_frame_row: TemplateChild<adw::SwitchRow>,
-        #[template_child]
         pub(crate) general_optimize_epd_row: TemplateChild<adw::SwitchRow>,
         #[template_child]
         pub(crate) general_inertial_scrolling_row: TemplateChild<adw::SwitchRow>,
@@ -652,20 +650,6 @@ impl RnSettingsPanel {
             appwindow.overlays().sidebar_box().set_margin_top(m2);
             appwindow.overlays().sidebar_box().set_margin_bottom(m2);
         };
-        // The native window frame option is only relevant on Windows
-        if cfg!(target_os = "windows") {
-            imp.general_native_window_frame_row.set_visible(true);
-            if let Some(app_settings) = appwindow.app().app_settings() {
-                app_settings
-                    .bind(
-                        "native-window-frame",
-                        &*imp.general_native_window_frame_row,
-                        "active",
-                    )
-                    .build();
-            }
-        }
-
         // set on init
         set_overlays_margins(appwindow, imp.general_show_scrollbars_row.is_active());
         // and on change

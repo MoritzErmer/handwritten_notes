@@ -83,6 +83,7 @@ fn main() -> glib::ExitCode {
         eprintln!("failed to setup gresources, Err: {e:?}");
     }
     crashlog::install_panic_hook();
+    crashlog::install_glib_fatal_log_writer();
 
     let app = RnApp::new();
     app.run()

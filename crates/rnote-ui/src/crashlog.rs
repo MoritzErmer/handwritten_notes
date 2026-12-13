@@ -5,6 +5,7 @@
 //! On the next start the user is notified about the crash and where the log is.
 
 // Imports
+use gtk4::glib;
 use std::fs;
 use std::io::Write;
 use std::path::PathBuf;
@@ -31,6 +32,47 @@ pub(crate) fn install_panic_hook() {
         }
         prev_hook(info);
     }));
+}
+
+/// Install a GLib log writer that records fatal GLib/GTK errors in the crash log.
+///
+/// Such errors abort the process immediately, without unwinding, so the panic hook does not see them.
+/// All messages are still passed on to the default writer.
+pub(crate) fn install_glib_fatal_log_writer() {
+    glib::log_set_writer_func(|level, fields| {
+        if level == glib::LogLevel::Error {
+            let field = |key: &str| {
+                fields
+                    .iter()
+                    .find(|f| f.key() == key)
+                    .and_then(|f| f.value_bytes())
+                    .map(|b| String::from_utf8_lossy(b).into_owned())
+                    .unwrap_or_default()
+            };
+            let message = format!("[{}] {}", field("GLIB_DOMAIN"), field("MESSAGE"));
+            if let Err(e) = write_crash_log_message(&message) {
+                eprintln!("failed to write crash log, Err: {e:?}");
+            }
+        }
+        glib::log_writer_default(level, fields)
+    });
+}
+
+fn write_crash_log_message(message: &str) -> anyhow::Result<()> {
+    let path = crash_logs_dir()?.join(PENDING_CRASH_LOG);
+    let mut file = fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)?;
+    writeln!(
+        file,
+        "Rnote {} ({}) aborted at {} with a fatal error:\n{message}\n",
+        crate::config::APP_VERSION,
+        std::env::consts::OS,
+        chrono::Local::now().to_rfc3339()
+    )?;
+    file.flush()?;
+    Ok(())
 }
 
 fn write_crash_log(info: &std::panic::PanicHookInfo) -> anyhow::Result<()> {
