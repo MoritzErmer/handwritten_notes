@@ -2,7 +2,7 @@
 use super::PenBehaviour;
 use super::PenStyle;
 use super::pensconfig::brushconfig::BrushStyle;
-use super::shaperecognition::{self, RecognizedShape};
+use super::shaperecognition::{self, RecognizedShape, ShapeDrag};
 use crate::engine::{EngineView, EngineViewMut};
 use crate::store::StrokeKey;
 use crate::strokes::BrushStroke;
@@ -45,8 +45,8 @@ struct HoldState {
     since: Instant,
     /// Whether recognition was already attempted for the current rest position.
     checked: bool,
-    /// The shape the stroke was turned into.
-    snapped: Option<RecognizedShape>,
+    /// The shape the stroke was turned into, adjusted with the pen until it is lifted.
+    snapped: Option<ShapeDrag>,
     /// The (constant) pressure used for the shape.
     pressure: f64,
 }
@@ -243,14 +243,11 @@ impl PenBehaviour for Brush {
                 pen_event,
             ) => match pen_event {
                 PenEvent::Down { element, .. } => {
-                    // A snapped line keeps following the pen, so its end can still be adjusted.
-                    if let RecognizedShape::Line { end, .. } = shape {
-                        *end = element.pos;
-                        let shape = shape.clone();
-                        let pressure = *pressure;
-                        let key = *current_stroke_key;
-                        Self::replace_stroke_w_shape(key, &shape, pressure, engine_view);
-                    }
+                    // The snapped shape keeps following the pen until it is lifted.
+                    let shape = shape.apply(element.pos);
+                    let pressure = *pressure;
+                    let key = *current_stroke_key;
+                    Self::replace_stroke_w_shape(key, &shape, pressure, engine_view);
                     EventResult {
                         handled: true,
                         propagate: EventPropagation::Stop,
@@ -533,7 +530,7 @@ impl Brush {
 
         Self::replace_stroke_w_shape(*current_stroke_key, &shape, pressure, engine_view);
         hold.pressure = pressure;
-        hold.snapped = Some(shape);
+        hold.snapped = Some(ShapeDrag::new(&shape, hold.last_pos));
     }
 
     fn replace_stroke_w_shape(

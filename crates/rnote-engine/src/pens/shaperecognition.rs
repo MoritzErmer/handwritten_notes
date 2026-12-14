@@ -76,6 +76,172 @@ impl RecognizedShape {
     }
 }
 
+/// Adjusting a recognized shape with the pen after it snapped, until the pen is lifted.
+///
+/// - Line: the start stays, the end follows the pen.
+/// - Rectangle: the corner nearest to the pen follows it, the opposite corner stays. The rectangle keeps its
+///   orientation but may change its width and height.
+/// - Triangle: the vertex nearest to the pen follows it, the vertex farthest from it stays. The triangle is only
+///   scaled, so it keeps its proportions.
+/// - Circle / ellipse: the center stays, the size follows the distance of the pen to it. The proportions stay.
+#[derive(Debug, Clone)]
+pub(crate) struct ShapeDrag {
+    base: RecognizedShape,
+    kind: DragKind,
+}
+
+#[derive(Debug, Clone)]
+enum DragKind {
+    LineEnd,
+    RectangleCorner {
+        /// Index of the dragged corner.
+        grabbed: usize,
+        anchor: Vector2,
+        /// Direction of the edge from the anchor to the corner after the dragged one.
+        dir_u: Vector2,
+        /// Direction of the edge from the anchor to the corner before the dragged one.
+        dir_v: Vector2,
+    },
+    Scale {
+        anchor: Vector2,
+        /// The point that follows the pen, before the drag.
+        grab: Vector2,
+    },
+}
+
+impl ShapeDrag {
+    /// The smallest scale factor, so that a shape can't collapse to a point.
+    const MIN_SCALE: f64 = 0.05;
+    /// The smallest side length of a dragged rectangle.
+    const MIN_SIDE: f64 = 1.0;
+
+    /// Start adjusting `shape`, with the pen currently at `pen`.
+    pub(crate) fn new(shape: &RecognizedShape, pen: Vector2) -> Self {
+        let kind = match shape {
+            RecognizedShape::Line { .. } => DragKind::LineEnd,
+            RecognizedShape::Polygon { vertices } if vertices.len() == 4 => {
+                let grabbed = nearest_index(vertices, pen);
+                let anchor = vertices[(grabbed + 2) % 4];
+                let after = vertices[(grabbed + 1) % 4];
+                let before = vertices[(grabbed + 3) % 4];
+                DragKind::RectangleCorner {
+                    grabbed,
+                    anchor,
+                    dir_u: (after - anchor).normalize_or(Vector2::X),
+                    dir_v: (before - anchor).normalize_or(Vector2::Y),
+                }
+            }
+            RecognizedShape::Polygon { vertices } => {
+                let grabbed = nearest_index(vertices, pen);
+                let grab = vertices[grabbed];
+                let anchor = vertices
+                    .iter()
+                    .copied()
+                    .max_by(|a, b| (*a - grab).length().total_cmp(&(*b - grab).length()))
+                    .unwrap_or(grab);
+                DragKind::Scale { anchor, grab }
+            }
+            RecognizedShape::Ellipse {
+                center,
+                radii,
+                angle,
+            } => {
+                // Grab the outline in the direction of the pen, so that the size does not jump at the start.
+                let dir = (pen - *center).normalize_or(Vector2::from_angle(*angle));
+                let local = Vector2::from_angle(-*angle).rotate(dir);
+                let r = 1.0 / ((local.x / radii.x).powi(2) + (local.y / radii.y).powi(2)).sqrt();
+                DragKind::Scale {
+                    anchor: *center,
+                    grab: *center + dir * r,
+                }
+            }
+        };
+        Self {
+            base: shape.clone(),
+            kind,
+        }
+    }
+
+    /// The adjusted shape for the pen at `pen`.
+    pub(crate) fn apply(&self, pen: Vector2) -> RecognizedShape {
+        match (&self.kind, &self.base) {
+            (DragKind::LineEnd, RecognizedShape::Line { start, .. }) => RecognizedShape::Line {
+                start: *start,
+                end: pen,
+            },
+            (
+                DragKind::RectangleCorner {
+                    grabbed,
+                    anchor,
+                    dir_u,
+                    dir_v,
+                },
+                RecognizedShape::Polygon { .. },
+            ) => {
+                let d = pen - *anchor;
+                let keep_min = |x: f64| {
+                    if x.abs() < Self::MIN_SIDE {
+                        Self::MIN_SIDE.copysign(x)
+                    } else {
+                        x
+                    }
+                };
+                let u = *dir_u * keep_min(d.dot(*dir_u));
+                let v = *dir_v * keep_min(d.dot(*dir_v));
+                let mut vertices = vec![Vector2::ZERO; 4];
+                vertices[*grabbed] = *anchor + u + v;
+                vertices[(grabbed + 1) % 4] = *anchor + u;
+                vertices[(grabbed + 2) % 4] = *anchor;
+                vertices[(grabbed + 3) % 4] = *anchor + v;
+                RecognizedShape::Polygon { vertices }
+            }
+            (DragKind::Scale { anchor, grab }, base) => {
+                let g = *grab - *anchor;
+                let len2 = g.length_squared();
+                let factor = if len2 > 0.0 {
+                    ((pen - *anchor).dot(g) / len2).max(Self::MIN_SCALE)
+                } else {
+                    1.0
+                };
+                scale_shape(base, *anchor, factor)
+            }
+            _ => self.base.clone(),
+        }
+    }
+}
+
+fn nearest_index(points: &[Vector2], pos: Vector2) -> usize {
+    points
+        .iter()
+        .enumerate()
+        .min_by(|(_, a), (_, b)| (**a - pos).length().total_cmp(&(**b - pos).length()))
+        .map(|(i, _)| i)
+        .unwrap_or(0)
+}
+
+/// Scale a shape uniformly around `anchor`.
+fn scale_shape(shape: &RecognizedShape, anchor: Vector2, factor: f64) -> RecognizedShape {
+    let scale = |p: Vector2| anchor + (p - anchor) * factor;
+    match shape {
+        RecognizedShape::Line { start, end } => RecognizedShape::Line {
+            start: scale(*start),
+            end: scale(*end),
+        },
+        RecognizedShape::Polygon { vertices } => RecognizedShape::Polygon {
+            vertices: vertices.iter().map(|v| scale(*v)).collect(),
+        },
+        RecognizedShape::Ellipse {
+            center,
+            radii,
+            angle,
+        } => RecognizedShape::Ellipse {
+            center: scale(*center),
+            radii: *radii * factor,
+            angle: *angle,
+        },
+    }
+}
+
 /// Minimum size of a stroke (bounding box diagonal) in surface pixels before it is considered for recognition.
 pub(crate) const MIN_SIZE_SURFACE: f64 = 24.0;
 
@@ -441,6 +607,105 @@ mod tests {
         }
         pts.push(*corners.last().unwrap());
         pts
+    }
+
+    fn assert_close(a: Vector2, b: Vector2) {
+        assert!((a - b).length() < 1e-6, "{a:?} != {b:?}");
+    }
+
+    #[test]
+    fn drag_line_moves_only_the_end() {
+        let line = RecognizedShape::Line {
+            start: Vector2::new(0.0, 0.0),
+            end: Vector2::new(100.0, 0.0),
+        };
+        let drag = ShapeDrag::new(&line, Vector2::new(100.0, 0.0));
+        let RecognizedShape::Line { start, end } = drag.apply(Vector2::new(50.0, 80.0)) else {
+            panic!("not a line");
+        };
+        assert_close(start, Vector2::new(0.0, 0.0));
+        assert_close(end, Vector2::new(50.0, 80.0));
+    }
+
+    #[test]
+    fn drag_rectangle_corner_keeps_it_a_rectangle() {
+        let rect = RecognizedShape::Polygon {
+            vertices: vec![
+                Vector2::new(0.0, 0.0),
+                Vector2::new(100.0, 0.0),
+                Vector2::new(100.0, 50.0),
+                Vector2::new(0.0, 50.0),
+            ],
+        };
+        // grab near the corner (100, 50)
+        let drag = ShapeDrag::new(&rect, Vector2::new(98.0, 52.0));
+        let RecognizedShape::Polygon { vertices } = drag.apply(Vector2::new(200.0, 130.0)) else {
+            panic!("not a polygon");
+        };
+        assert_close(vertices[0], Vector2::new(0.0, 0.0));
+        assert_close(vertices[1], Vector2::new(200.0, 0.0));
+        assert_close(vertices[2], Vector2::new(200.0, 130.0));
+        assert_close(vertices[3], Vector2::new(0.0, 130.0));
+
+        // a rotated rectangle stays rotated and rectangular
+        let rot = Vector2::from_angle(0.5);
+        let rotated = RecognizedShape::Polygon {
+            vertices: [(0.0, 0.0), (100.0, 0.0), (100.0, 50.0), (0.0, 50.0)]
+                .into_iter()
+                .map(|(x, y)| rot.rotate(Vector2::new(x, y)))
+                .collect(),
+        };
+        let drag = ShapeDrag::new(&rotated, rot.rotate(Vector2::new(0.0, 50.0)));
+        let RecognizedShape::Polygon { vertices } = drag.apply(Vector2::new(-40.0, 140.0)) else {
+            panic!("not a polygon");
+        };
+        assert_close(vertices[1], rot.rotate(Vector2::new(100.0, 0.0)));
+        for i in 0..4 {
+            let a = vertices[(i + 3) % 4] - vertices[i];
+            let b = vertices[(i + 1) % 4] - vertices[i];
+            assert!(a.dot(b).abs() < 1e-6, "corner {i} is not a right angle");
+        }
+    }
+
+    #[test]
+    fn drag_triangle_keeps_its_proportions() {
+        let tri = RecognizedShape::Polygon {
+            vertices: vec![
+                Vector2::new(0.0, 0.0),
+                Vector2::new(100.0, 0.0),
+                Vector2::new(30.0, 60.0),
+            ],
+        };
+        let drag = ShapeDrag::new(&tri, Vector2::new(31.0, 58.0));
+        let RecognizedShape::Polygon { vertices } = drag.apply(Vector2::new(60.0, 120.0)) else {
+            panic!("not a polygon");
+        };
+        // the vertex farthest from the grabbed one stays
+        assert_close(vertices[1], Vector2::new(100.0, 0.0));
+        let ratio = |v: &[Vector2]| (v[1] - v[0]).length() / (v[2] - v[0]).length();
+        let orig = [
+            Vector2::new(0.0, 0.0),
+            Vector2::new(100.0, 0.0),
+            Vector2::new(30.0, 60.0),
+        ];
+        assert!((ratio(&vertices) - ratio(&orig)).abs() < 1e-9);
+        assert!((vertices[2] - vertices[1]).length() > (orig[2] - orig[1]).length());
+    }
+
+    #[test]
+    fn drag_circle_keeps_center() {
+        let circle = RecognizedShape::Ellipse {
+            center: Vector2::new(50.0, 50.0),
+            radii: Vector2::new(20.0, 20.0),
+            angle: 0.0,
+        };
+        let drag = ShapeDrag::new(&circle, Vector2::new(70.0, 50.0));
+        let RecognizedShape::Ellipse { center, radii, .. } = drag.apply(Vector2::new(90.0, 50.0))
+        else {
+            panic!("not an ellipse");
+        };
+        assert_close(center, Vector2::new(50.0, 50.0));
+        assert_close(radii, Vector2::new(40.0, 40.0));
     }
 
     #[test]
