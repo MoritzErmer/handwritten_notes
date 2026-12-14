@@ -48,6 +48,8 @@ mod imp {
         #[template_child]
         pub(crate) general_inertial_scrolling_row: TemplateChild<adw::SwitchRow>,
         #[template_child]
+        pub(crate) general_renderer_row: TemplateChild<adw::ComboRow>,
+        #[template_child]
         pub(crate) general_regular_cursor_picker: TemplateChild<RnIconPicker>,
         #[template_child]
         pub(crate) general_regular_cursor_picker_menubutton: TemplateChild<MenuButton>,
@@ -567,6 +569,60 @@ impl RnSettingsPanel {
         self.setup_pen_input_detection();
     }
 
+    /// The renderer setting, applied on the next start (see `env::apply_renderer_setting()`).
+    /// The subtitle shows which renderer is actually in use, as GTK silently falls back if one is not available.
+    fn setup_renderer_row(&self, appwindow: &RnAppWindow) {
+        const VALUES: [&str; 4] = ["auto", "vulkan", "gl", "cairo"];
+        let row = self.imp().general_renderer_row.get();
+        let Some(settings) = appwindow.app().app_settings() else {
+            row.set_sensitive(false);
+            return;
+        };
+        let current = settings.string("gsk-renderer");
+        row.set_selected(
+            VALUES
+                .iter()
+                .position(|v| *v == current.as_str())
+                .unwrap_or(0) as u32,
+        );
+        row.connect_selected_notify(move |row| {
+            let value = VALUES
+                .get(row.selected() as usize)
+                .copied()
+                .unwrap_or("auto");
+            if let Err(e) = settings.set_string("gsk-renderer", value) {
+                tracing::error!("Saving the renderer setting failed, Err: {e:?}");
+            }
+        });
+
+        let show_renderer_in_use = clone!(
+            #[weak]
+            row,
+            move |appwindow: &RnAppWindow| {
+                let Some(renderer) = appwindow.renderer() else {
+                    return;
+                };
+                let name = match renderer.type_().name() {
+                    "GskVulkanRenderer" => "Vulkan".to_string(),
+                    "GskGLRenderer" | "GskNglRenderer" => "OpenGL".to_string(),
+                    "GskCairoRenderer" => "Software (Cairo)".to_string(),
+                    other => other.to_string(),
+                };
+                row.set_subtitle(&format!(
+                    "{}\n{}",
+                    gettext(
+                        "Try another renderer if the app is slow or stutters. Applied after a restart"
+                    ),
+                    gettext("In use: {}").replace("{}", &name)
+                ));
+            }
+        );
+        if appwindow.is_realized() {
+            show_renderer_in_use(appwindow);
+        }
+        appwindow.connect_realize(show_renderer_in_use);
+    }
+
     /// Shows which pen input was detected last, so that the pen buttons can be matched with the settings.
     ///
     /// Pen drivers report buttons differently. On Windows (Windows Ink), the lower pen button is usually reported
@@ -613,6 +669,7 @@ impl RnSettingsPanel {
     }
 
     fn setup_general(&self, appwindow: &RnAppWindow) {
+        self.setup_renderer_row(appwindow);
         let imp = self.imp();
 
         // autosave enable row

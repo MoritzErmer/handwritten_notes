@@ -144,6 +144,7 @@ impl RnBrushPage {
                 .penpicker()
                 .set_brush_toggles_active(brush_style);
         }
+        appwindow.sync_brush_colors();
 
         match brush_style {
             BrushStyle::Marker => {

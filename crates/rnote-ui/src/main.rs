@@ -73,9 +73,11 @@ fn main() -> glib::ExitCode {
     if let Err(e) = setup_tracing() {
         eprintln!("failed to setup tracing, Err: {e:?}");
     }
+    let renderer_from_environment = std::env::var_os("GSK_RENDERER").is_some();
     if let Err(e) = env::setup_env() {
         eprintln!("failed to setup env, Err: {e:?}");
     }
+    env::apply_renderer_setting(renderer_from_environment);
     if let Err(e) = setup_i18n() {
         eprintln!("failed to setup i18n, Err: {e:?}");
     }

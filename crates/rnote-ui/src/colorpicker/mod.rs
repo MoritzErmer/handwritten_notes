@@ -9,14 +9,17 @@ pub(crate) use colorsetter::RnColorSetter;
 // Imports
 use crate::RnAppWindow;
 use gtk4::{
-    Button, ColorDialog, CompositeTemplate, Label, Widget, gdk, glib, glib::clone, prelude::*,
+    Button, ColorDialog, CompositeTemplate, Label, Widget, gdk, gio, glib, glib::clone, prelude::*,
     subclass::prelude::*,
 };
 use once_cell::sync::Lazy;
 use rnote_compose::{Color, color};
 use rnote_engine::ext::GdkRGBAExt;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use tracing::debug;
+
+/// The number of color setters in the palette.
+const N_SETTERS: usize = 9;
 
 mod imp {
     use super::*;
@@ -27,6 +30,12 @@ mod imp {
         pub(crate) stroke_color: RefCell<gdk::RGBA>,
         pub(crate) fill_color: RefCell<gdk::RGBA>,
         pub(crate) color_dialog: glib::WeakRef<ColorDialog>,
+        /// Whether the setters show the highlighter palette instead of the pen palette.
+        pub(crate) highlighter_palette_active: Cell<bool>,
+        /// The pen palette (0) and the highlighter palette (1).
+        pub(crate) palettes: RefCell<[[gdk::RGBA; N_SETTERS]; 2]>,
+        /// Where the palettes are saved.
+        pub(crate) palette_settings: RefCell<Option<gio::Settings>>,
 
         #[template_child]
         pub(crate) active_colors_box: TemplateChild<gtk4::Box>,
@@ -68,6 +77,12 @@ mod imp {
                 )),
                 fill_color: RefCell::new(gdk::RGBA::from_compose_color(*super::FILL_COLOR_DEFAULT)),
                 color_dialog: glib::WeakRef::new(),
+                highlighter_palette_active: Cell::new(false),
+                palettes: RefCell::new([
+                    std::array::from_fn(Self::default_color),
+                    std::array::from_fn(Self::default_highlighter_color),
+                ]),
+                palette_settings: RefCell::new(None),
 
                 active_colors_box: TemplateChild::default(),
                 stroke_color_pad: TemplateChild::default(),
@@ -109,6 +124,18 @@ mod imp {
             let obj = self.obj();
 
             self.setup_setters();
+
+            // Remember changed setter colors in the palette that is currently shown.
+            for (i, setter) in obj.setters().into_iter().enumerate() {
+                setter.connect_notify_local(
+                    Some("color"),
+                    clone!(
+                        #[weak(rename_to=colorpicker)]
+                        obj,
+                        move |setter, _| colorpicker.store_palette_color(i, setter.color())
+                    ),
+                );
+            }
 
             self.stroke_color_pad
                 .bind_property("color", &*obj, "stroke-color")
@@ -387,7 +414,7 @@ mod imp {
             });
         }
 
-        fn default_color(i: usize) -> gdk::RGBA {
+        pub(super) fn default_color(i: usize) -> gdk::RGBA {
             match i {
                 0 => gdk::RGBA::new(0.0, 0.0, 0.0, 1.0),
                 1 => gdk::RGBA::new(1.0, 1.0, 1.0, 1.0),
@@ -399,6 +426,20 @@ mod imp {
                 7 => gdk::RGBA::new(0.898, 0.378, 0.0, 1.0),
                 8 => gdk::RGBA::new(0.644, 0.113, 0.175, 1.0),
                 _ => gdk::RGBA::new(0.0, 0.0, 0.0, 1.0),
+            }
+        }
+
+        pub(super) fn default_highlighter_color(i: usize) -> gdk::RGBA {
+            match i {
+                0 => gdk::RGBA::new(1.0, 0.922, 0.231, 1.0),
+                1 => gdk::RGBA::new(0.463, 0.871, 0.349, 1.0),
+                2 => gdk::RGBA::new(0.310, 0.800, 0.941, 1.0),
+                3 => gdk::RGBA::new(0.451, 0.620, 1.0, 1.0),
+                4 => gdk::RGBA::new(1.0, 0.471, 0.769, 1.0),
+                5 => gdk::RGBA::new(1.0, 0.651, 0.200, 1.0),
+                6 => gdk::RGBA::new(0.722, 0.522, 1.0, 1.0),
+                7 => gdk::RGBA::new(1.0, 0.361, 0.361, 1.0),
+                _ => gdk::RGBA::new(0.6, 0.6, 0.6, 1.0),
             }
         }
 
@@ -485,6 +526,98 @@ impl RnColorPicker {
 
     pub(crate) fn setter_9(&self) -> RnColorSetter {
         self.imp().setter_9.get()
+    }
+
+    fn setters(&self) -> [RnColorSetter; N_SETTERS] {
+        [
+            self.setter_1(),
+            self.setter_2(),
+            self.setter_3(),
+            self.setter_4(),
+            self.setter_5(),
+            self.setter_6(),
+            self.setter_7(),
+            self.setter_8(),
+            self.setter_9(),
+        ]
+    }
+
+    fn palette_key(highlighter: bool, i: usize) -> String {
+        if highlighter {
+            format!("highlighter-color-{}", i + 1)
+        } else {
+            format!("colorpicker-color-{}", i + 1)
+        }
+    }
+
+    /// Load the pen and the highlighter palette from the settings, and save changes to them there.
+    pub(crate) fn load_palettes(&self, settings: &gio::Settings) {
+        let imp = self.imp();
+        {
+            let mut palettes = imp.palettes.borrow_mut();
+            for (p, palette) in palettes.iter_mut().enumerate() {
+                for (i, color) in palette.iter_mut().enumerate() {
+                    let (r, g, b, a) = settings
+                        .value(&Self::palette_key(p == 1, i))
+                        .get::<(f64, f64, f64, f64)>()
+                        .unwrap_or((
+                            color.red() as f64,
+                            color.green() as f64,
+                            color.blue() as f64,
+                            color.alpha() as f64,
+                        ));
+                    *color = gdk::RGBA::new(r as f32, g as f32, b as f32, a as f32);
+                }
+            }
+        }
+        imp.palette_settings.replace(Some(settings.clone()));
+        self.show_palette();
+    }
+
+    /// Show the highlighter palette in the color setters, or the pen palette.
+    pub(crate) fn set_highlighter_palette_active(&self, active: bool) {
+        let imp = self.imp();
+        if imp.highlighter_palette_active.get() == active {
+            return;
+        }
+        imp.highlighter_palette_active.set(active);
+        self.deselect_setters();
+        self.show_palette();
+    }
+
+    fn show_palette(&self) {
+        let imp = self.imp();
+        let palette = imp.palettes.borrow()[usize::from(imp.highlighter_palette_active.get())];
+        for (setter, color) in self.setters().into_iter().zip(palette) {
+            setter.set_color(color);
+        }
+    }
+
+    fn store_palette_color(&self, i: usize, color: gdk::RGBA) {
+        let imp = self.imp();
+        let highlighter = imp.highlighter_palette_active.get();
+        {
+            let mut palettes = imp.palettes.borrow_mut();
+            let stored = &mut palettes[usize::from(highlighter)][i];
+            if *stored == color {
+                return;
+            }
+            *stored = color;
+        }
+        if let Some(settings) = imp.palette_settings.borrow().as_ref()
+            && let Err(e) = settings.set_value(
+                &Self::palette_key(highlighter, i),
+                &(
+                    color.red() as f64,
+                    color.green() as f64,
+                    color.blue() as f64,
+                    color.alpha() as f64,
+                )
+                    .to_variant(),
+            )
+        {
+            tracing::error!("Saving palette color failed, Err: {e:?}");
+        }
     }
 
     pub(crate) fn active_color_label(&self) -> Label {

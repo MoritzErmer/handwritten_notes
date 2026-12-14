@@ -20,3 +20,10 @@ popover arrow {
     background: transparent;
     border-color: transparent;
 }
+
+/* Blurred shadows of the toolbars floating over the canvas are costly to composite on Windows
+   and were found to make the whole app stutter there. A plain border is used instead. */
+.overlay_toolbar,
+.overlay_toolbar_scrollable {
+    box-shadow: none;
+}

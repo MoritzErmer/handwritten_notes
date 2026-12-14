@@ -966,6 +966,53 @@ impl RnAppWindow {
         Ok(file_imported)
     }
 
+    /// Show the highlighter palette in the color picker while the highlighter is the active tool,
+    /// otherwise the pen palette.
+    pub(crate) fn sync_colorpicker_palette(&self) {
+        let Some(canvas) = self.active_tab_canvas() else {
+            return;
+        };
+        let highlighter = canvas.engine_ref().current_pen_style_w_override() == PenStyle::Brush
+            && self.engine_config().read().pens_config.brush_config.style == BrushStyle::Marker;
+        self.overlays()
+            .colorpicker()
+            .set_highlighter_palette_active(highlighter);
+    }
+
+    /// Show the colors of the current brush style in the color picker, e.g. after switching between the brush
+    /// and the highlighter.
+    pub(crate) fn sync_brush_colors(&self) {
+        self.sync_colorpicker_palette();
+        let Some(canvas) = self.active_tab_canvas() else {
+            return;
+        };
+        if canvas.engine_ref().current_pen_style_w_override() != PenStyle::Brush {
+            return;
+        }
+        let (stroke_color, fill_color) = {
+            let engine_config = self.engine_config().read();
+            let brush_config = &engine_config.pens_config.brush_config;
+            match brush_config.style {
+                BrushStyle::Marker => (
+                    brush_config.marker_options.stroke_color,
+                    brush_config.marker_options.fill_color,
+                ),
+                BrushStyle::Solid => (
+                    brush_config.solid_options.stroke_color,
+                    brush_config.solid_options.fill_color,
+                ),
+                BrushStyle::Textured => (brush_config.textured_options.stroke_color, None),
+            }
+        };
+        let colorpicker = self.overlays().colorpicker();
+        colorpicker.set_stroke_color(gdk::RGBA::from_compose_color(
+            stroke_color.unwrap_or(Color::TRANSPARENT),
+        ));
+        if let Some(fill_color) = fill_color {
+            colorpicker.set_fill_color(gdk::RGBA::from_compose_color(fill_color));
+        }
+    }
+
     /// Refresh the UI from the global state and from the current active tab page.
     pub(crate) fn refresh_ui(&self) {
         let canvas = self.active_tab_canvas();
@@ -1011,6 +1058,8 @@ impl RnAppWindow {
             self.set_pen_sounds(pen_sounds);
             self.set_snap_positions(snap_positions);
             self.set_visual_debug(visual_debug);
+
+            self.sync_colorpicker_palette();
 
             // Current pen
             match pen_style {

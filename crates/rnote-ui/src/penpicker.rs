@@ -143,6 +143,7 @@ impl RnPenPicker {
             .penssidebar()
             .brush_page()
             .refresh_ui(appwindow);
+        appwindow.sync_brush_colors();
     }
 
     pub(crate) fn init(&self, appwindow: &RnAppWindow) {

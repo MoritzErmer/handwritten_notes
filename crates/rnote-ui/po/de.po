@@ -3454,3 +3454,18 @@ msgstr "Sekundäre Stifttaste"
 
 msgid "Pen button {} (not supported)"
 msgstr "Stifttaste {} (nicht unterstützt)"
+
+msgid "Graphics Renderer"
+msgstr "Grafik-Renderer"
+
+msgid "Try another renderer if the app is slow or stutters. Applied after a restart"
+msgstr "Einen anderen Renderer ausprobieren, wenn die App langsam ist oder ruckelt. Wird nach einem Neustart wirksam"
+
+msgid "Automatic"
+msgstr "Automatisch"
+
+msgid "Software (Cairo)"
+msgstr "Software (Cairo)"
+
+msgid "In use: {}"
+msgstr "Aktiv: {}"

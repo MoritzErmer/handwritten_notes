@@ -67,6 +67,22 @@ of tools for optimized usage on E-Paper displays</property>
                       </object>
                     </child>
                     <child>
+                      <object class="AdwComboRow" id="general_renderer_row">
+                        <property name="title" translatable="yes">Graphics Renderer</property>
+                        <property name="subtitle" translatable="yes">Try another renderer if the app is slow or stutters. Applied after a restart</property>
+                        <property name="model">
+                          <object class="GtkStringList">
+                            <items>
+                              <item translatable="yes">Automatic</item>
+                              <item translatable="yes">Vulkan</item>
+                              <item translatable="yes">OpenGL</item>
+                              <item translatable="yes">Software (Cairo)</item>
+                            </items>
+                          </object>
+                        </property>
+                      </object>
+                    </child>
+                    <child>
                       <object class="AdwSwitchRow" id="general_inertial_scrolling_row">
                         <property name="title" translatable="yes">Inertial Touch Scrolling</property>
                         <property name="subtitle" translatable="yes">Set whether touch scrolling on the canvas is inertial.

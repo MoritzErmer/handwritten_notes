@@ -73,6 +73,56 @@
       <default>(0.644, 0.113, 0.175, 1.0)</default>
       <summary>the colorpicker palette color 9 (default: red 5)</summary>
     </key>
+    <key name="gsk-renderer" type="s">
+      <choices>
+        <choice value="auto" />
+        <choice value="vulkan" />
+        <choice value="gl" />
+        <choice value="cairo" />
+      </choices>
+      <default>"auto"</default>
+      <summary>Graphics renderer</summary>
+      <description>
+        The GTK renderer that is used, applied on the next start. "auto" uses the default for the platform.
+        Ignored when the GSK_RENDERER environment variable is set.
+      </description>
+    </key>
+    <key name="highlighter-color-1" type="(dddd)">
+      <default>(1.0, 0.922, 0.231, 1.0)</default>
+      <summary>the colorpicker palette color 1 while the highlighter is active (default: yellow)</summary>
+    </key>
+    <key name="highlighter-color-2" type="(dddd)">
+      <default>(0.463, 0.871, 0.349, 1.0)</default>
+      <summary>the colorpicker palette color 2 while the highlighter is active (default: green)</summary>
+    </key>
+    <key name="highlighter-color-3" type="(dddd)">
+      <default>(0.310, 0.800, 0.941, 1.0)</default>
+      <summary>the colorpicker palette color 3 while the highlighter is active (default: cyan)</summary>
+    </key>
+    <key name="highlighter-color-4" type="(dddd)">
+      <default>(0.451, 0.620, 1.0, 1.0)</default>
+      <summary>the colorpicker palette color 4 while the highlighter is active (default: blue)</summary>
+    </key>
+    <key name="highlighter-color-5" type="(dddd)">
+      <default>(1.0, 0.471, 0.769, 1.0)</default>
+      <summary>the colorpicker palette color 5 while the highlighter is active (default: pink)</summary>
+    </key>
+    <key name="highlighter-color-6" type="(dddd)">
+      <default>(1.0, 0.651, 0.200, 1.0)</default>
+      <summary>the colorpicker palette color 6 while the highlighter is active (default: orange)</summary>
+    </key>
+    <key name="highlighter-color-7" type="(dddd)">
+      <default>(0.722, 0.522, 1.0, 1.0)</default>
+      <summary>the colorpicker palette color 7 while the highlighter is active (default: purple)</summary>
+    </key>
+    <key name="highlighter-color-8" type="(dddd)">
+      <default>(1.0, 0.361, 0.361, 1.0)</default>
+      <summary>the colorpicker palette color 8 while the highlighter is active (default: red)</summary>
+    </key>
+    <key name="highlighter-color-9" type="(dddd)">
+      <default>(0.600, 0.600, 0.600, 1.0)</default>
+      <summary>the colorpicker palette color 9 while the highlighter is active (default: grey)</summary>
+    </key>
     <key name="brush-width-1" type="d">
       <default>2.0</default>
       <summary>the first brush stroke palette width</summary>

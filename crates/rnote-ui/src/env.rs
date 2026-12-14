@@ -220,3 +220,31 @@ fn macos_is_in_app_bundle(canonicalized_exec_dir: impl AsRef<Path>) -> bool {
             }
         })
 }
+
+/// Apply the renderer chosen in the settings, unless the renderer was set through the environment.
+///
+/// `renderer_from_environment` must tell whether `GSK_RENDERER` was set before the app changed the environment.
+/// Must be called after `setup_env()` (it makes the settings schema available) and before GTK is initialized.
+pub(crate) fn apply_renderer_setting(renderer_from_environment: bool) {
+    use gtk4::gio;
+    use gtk4::prelude::*;
+
+    if renderer_from_environment {
+        return;
+    }
+    let Some(schema) =
+        gio::SettingsSchemaSource::default().and_then(|source| source.lookup(config::APP_ID, true))
+    else {
+        return;
+    };
+    if !schema.has_key("gsk-renderer") {
+        return;
+    }
+    let settings = gio::Settings::new_full(&schema, None::<&gio::SettingsBackend>, None);
+    let renderer = settings.string("gsk-renderer");
+    if matches!(renderer.as_str(), "vulkan" | "gl" | "cairo") {
+        debug!("Using the renderer '{renderer}' from the settings");
+        // SAFETY: this setup only happens while still being single-threaded
+        unsafe { std::env::set_var("GSK_RENDERER", renderer.as_str()) };
+    }
+}
