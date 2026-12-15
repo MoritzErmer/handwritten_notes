@@ -114,6 +114,20 @@ Name: "{autoprograms}\{#MyAppName} aktualisieren"; Filename: "{sys}\WindowsPower
 Filename: "{app}\bin\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
 
 [Code]
+// GLib starts a session bus (bin\gdbus.exe) together with Rnote, and it keeps running after Rnote
+// is closed. It holds gdbus.exe and DLLs of the installation open, so an update would abort with
+// "file in use". Stop the one that belongs to this installation before files are replaced.
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+    ResultCode: Integer;
+begin
+    Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+        '-NoProfile -ExecutionPolicy Bypass -Command "Get-Process gdbus -ErrorAction SilentlyContinue | ' +
+        'Where-Object { $_.Path -like ''' + ExpandConstant('{app}') + '\*'' } | Stop-Process -Force"',
+        '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    Result := '';
+end;
+
 #if Defined(MyAppCliExeName)
     procedure EnvAddPath(Path: string);
     var

@@ -103,14 +103,27 @@ try {
         Start-Sleep -Seconds 1
     }
 
+    # GLib's session bus (gdbus.exe) outlives Rnote and keeps files of the installation open.
+    Get-Process -Name 'gdbus' -ErrorAction SilentlyContinue |
+        Where-Object { $_.Path -and $_.Path.StartsWith($installDir, [StringComparison]::OrdinalIgnoreCase) } |
+        Stop-Process -Force -ErrorAction SilentlyContinue
+
+    $log = Join-Path $env:TEMP 'rnote-update.log'
     $proc = Start-Process -FilePath $setup -PassThru -Wait `
-        -ArgumentList '/SILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CLOSEAPPLICATIONS'
-    Remove-Item $setup -Force -ErrorAction SilentlyContinue
+        -ArgumentList '/SILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CLOSEAPPLICATIONS', "/LOG=`"$log`""
 
     if ($proc.ExitCode -ne 0) {
-        Show-Message "Die Installation wurde nicht abgeschlossen (Code $($proc.ExitCode))." 'OK' 'Warning' | Out-Null
+        # Fall back to the normal installer window, where problems are shown and can be retried.
+        $answer = Show-Message ("Die automatische Installation ist fehlgeschlagen (Code $($proc.ExitCode)).`n" +
+            "Protokoll: $log`n`nInstaller jetzt normal öffnen?") 'YesNo' 'Warning'
+        if ($answer -eq 'Yes') {
+            Start-Process -FilePath $setup
+        } else {
+            Remove-Item $setup -Force -ErrorAction SilentlyContinue
+        }
         exit 1
     }
+    Remove-Item $setup -Force -ErrorAction SilentlyContinue
 
     if (Test-Path $exePath) { Start-Process -FilePath $exePath }
 } finally {
