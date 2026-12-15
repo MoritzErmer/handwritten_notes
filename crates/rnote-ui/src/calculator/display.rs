@@ -605,8 +605,8 @@ mod imp {
                 gtk4::Orientation::Horizontal => (120, 300, -1, -1),
                 _ => {
                     let w = if for_size > 0 { for_size as f64 } else { 300.0 };
-                    let h = (w * 0.48).clamp(140.0, 260.0) as i32;
-                    (h, h, -1, -1)
+                    let h = (w * 0.48).clamp(110.0, 260.0) as i32;
+                    (110, h, -1, -1)
                 }
             }
         }
