@@ -43,6 +43,15 @@ mod imp {
             self.menubutton
                 .get()
                 .set_popover(Some(&self.popovermenu.get()));
+
+            if crate::updater::available()
+                && let Ok(menu) = self.menu_model.get().downcast::<gio::Menu>()
+            {
+                menu.append(
+                    Some(&gettextrs::gettext("Check for _Updates")),
+                    Some("win.check-updates"),
+                );
+            }
         }
 
         fn dispose(&self) {

@@ -93,6 +93,11 @@ Source: "{#meson_build_root}\{#MyAppExeName}"; DestDir: "{app}\bin\"; Flags: ign
     Source: "{#meson_build_root}\{#MyAppCliExeName}"; DestDir: "{app}\bin\"; Flags: ignoreversion
 #endif
 
+; Updater: checks the GitHub releases of this fork and installs newer builds
+Source: "{#meson_source_root}\build-aux\rnote-update.ps1"; DestDir: "{app}\bin\"; Flags: ignoreversion
+; Build number of this installer, written by the CI workflow; used by the updater
+Source: "{#meson_build_root}\build-info.txt"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
+
 [Registry]
 Root: HKA; Subkey: "Software\Classes\{#MyAppAssocKey}"; ValueType: string; ValueName: ""; ValueData: "{#MyAppAssocName}"; Flags: uninsdeletekey
 Root: HKA; Subkey: "Software\Classes\{#MyAppAssocExt}\OpenWithProgids"; ValueType: string; ValueName: "{#MyAppAssocKey}"; ValueData: ""; Flags: uninsdeletevalue
@@ -103,6 +108,7 @@ Root: HKA; Subkey: "Software\Classes\Applications\{#MyAppExeName}\SupportedTypes
 [Icons]
 Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\bin\{#MyAppExeName}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\bin\{#MyAppExeName}"; Tasks: desktopicon
+Name: "{autoprograms}\{#MyAppName} aktualisieren"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\bin\rnote-update.ps1"""; IconFilename: "{app}\rnote.ico"
 
 [Run]
 Filename: "{app}\bin\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent

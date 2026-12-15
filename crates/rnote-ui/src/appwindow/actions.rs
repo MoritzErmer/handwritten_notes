@@ -41,6 +41,9 @@ impl RnAppWindow {
         self.add_action(&action_open_settings);
         let action_about = gio::SimpleAction::new("about", None);
         self.add_action(&action_about);
+        let action_check_updates = gio::SimpleAction::new("check-updates", None);
+        action_check_updates.set_enabled(crate::updater::available());
+        self.add_action(&action_check_updates);
         let action_donate = gio::SimpleAction::new("donate", None);
         self.add_action(&action_donate);
         let action_keyboard_shortcuts_dialog = gio::SimpleAction::new("keyboard-shortcuts", None);
@@ -239,6 +242,11 @@ impl RnAppWindow {
                 dialogs::dialog_about(&appwindow);
             }
         ));
+
+        // Check for updates
+        action_check_updates.connect_activate(move |_, _| {
+            crate::updater::spawn(false);
+        });
 
         // Donate
         action_donate.connect_activate(clone!(move |_, _| {
