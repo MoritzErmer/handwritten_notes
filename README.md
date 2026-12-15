@@ -71,6 +71,14 @@ Check out the [repository](https://gitlab.com/dehesselle/rnote_macos), the lates
 
 ### Windows
 
+**This fork (MoritzErmer/handwritten_notes):** every finished version is on the `main` branch and is published
+automatically as a release. Install it once with
+[Rnote-Setup.exe](https://github.com/MoritzErmer/handwritten_notes/releases/latest/download/Rnote-Setup.exe).
+After that, Rnote looks for new versions when it starts and offers to install them
+(also available in the app menu under *Check for Updates* and in the Start menu as *Rnote aktualisieren*).
+
+Upstream Rnote:
+
 Download the Windows installer from the latest release which can be found [here](https://github.com/flxzt/rnote/releases/latest).
 
 <div align="start">

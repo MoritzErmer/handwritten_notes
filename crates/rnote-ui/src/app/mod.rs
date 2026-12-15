@@ -56,6 +56,9 @@ mod imp {
             self.setup_buildables();
             obj.setup_actions();
             obj.setup_action_accels();
+
+            // Look for a newer version in the background (Windows installer builds only).
+            crate::updater::spawn(true);
         }
 
         fn activate(&self) {

@@ -87,6 +87,7 @@ rnote_ui_sources = files(
     'strokewidthpicker/strokewidthpreview.rs',
     'strokewidthpicker/strokewidthsetter.rs',
     'unitentry.rs',
+    'updater.rs',
     'utils.rs',
     'workspacebrowser/filerow/actions/duplicate.rs',
     'workspacebrowser/filerow/actions/mod.rs',
