@@ -184,8 +184,12 @@ impl Engine {
         // push clip
         snapshot.push_clip(&graphene::Rect::from_p2d_aabb(doc_bounds));
 
-        // push blend mode for each highlighter stroke
-        for _ in highlighter_keys.iter() {
+        // All highlighter strokes are multiplied onto the regular content in a single blend group.
+        // A blend group per highlighter stroke would render the whole scene into an offscreen
+        // texture once per visible highlighter stroke on every frame, which made the entire app
+        // stutter on documents with many highlighted passages.
+        let has_highlighters = !highlighter_keys.is_empty();
+        if has_highlighters {
             snapshot.push_blend(gtk4::gsk::BlendMode::Multiply);
         }
 
@@ -197,12 +201,14 @@ impl Engine {
             self.store.draw_stroke_key_to_gtk_snapshot(snapshot, key);
         }
 
-        // top image in blend (highlighter layer)
-        for &key in highlighter_keys.iter() {
+        if has_highlighters {
             // pop blend bottom image
             snapshot.pop();
 
-            self.store.draw_stroke_key_to_gtk_snapshot(snapshot, key);
+            // top image in blend (highlighter layer)
+            for &key in highlighter_keys.iter() {
+                self.store.draw_stroke_key_to_gtk_snapshot(snapshot, key);
+            }
 
             // pop blend top image
             snapshot.pop();

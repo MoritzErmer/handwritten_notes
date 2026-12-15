@@ -3469,3 +3469,90 @@ msgstr "Software (Cairo)"
 
 msgid "In use: {}"
 msgstr "Aktiv: {}"
+
+msgid "Files"
+msgstr "Dateien"
+
+msgid "Calculator"
+msgstr "Rechner"
+
+msgid "Hide Sidebar"
+msgstr "Seitenleiste ausblenden"
+
+msgid "Drag to resize the sidebar"
+msgstr "Ziehen, um die Seitenleiste breiter oder schmaler zu machen. Doppelt tippen wechselt zwischen schmal und breit."
+
+msgid "Syntax error"
+msgstr "Syntaxfehler"
+
+msgid "Math error"
+msgstr "Rechenfehler"
+
+msgid "Too deeply nested"
+msgstr "Zu verschachtelt"
+
+msgid "Second function (yellow)"
+msgstr "Zweite Belegung (gelb)"
+
+msgid "Variables (pink)"
+msgstr "Variablen (rosa)"
+
+msgid "Left"
+msgstr "Links"
+
+msgid "Up: numerator or previous calculation"
+msgstr "Hoch: Zähler oder vorherige Rechnung"
+
+msgid "Down: denominator or next calculation"
+msgstr "Runter: Nenner oder nächste Rechnung"
+
+msgid "Right"
+msgstr "Rechts"
+
+msgid "Calculator Mode"
+msgstr "Rechner-Modus"
+
+msgid "History"
+msgstr "Verlauf"
+
+msgid "Copy result"
+msgstr "Ergebnis kopieren"
+
+msgid "Clear History"
+msgstr "Verlauf leeren"
+
+msgid "Copied"
+msgstr "Kopiert"
+
+msgid "No calculations yet"
+msgstr "Noch keine Rechnungen"
+
+msgid "Load this calculation"
+msgstr "Diese Rechnung laden"
+
+msgid "Angle"
+msgstr "Winkel"
+
+msgid "Number Format"
+msgstr "Zahlenformat"
+
+msgid "Output"
+msgstr "Ausgabe"
+
+msgid "Exact"
+msgstr "Exakt"
+
+msgid "Decimal"
+msgstr "Dezimal"
+
+msgid "Fractions"
+msgstr "Brüche"
+
+msgid "Improper"
+msgstr "Unecht"
+
+msgid "Mixed"
+msgstr "Gemischt"
+
+msgid "Digits for Fix / Sci"
+msgstr "Stellen bei Fix / Sci"

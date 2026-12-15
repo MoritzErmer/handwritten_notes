@@ -105,6 +105,7 @@ mod imp {
             RnColorPad::static_type();
             RnCanvasMenu::static_type();
             RnSettingsPanel::static_type();
+            crate::RnCalculator::static_type();
             RnAppMenu::static_type();
             RnMainHeader::static_type();
             RnPensSideBar::static_type();

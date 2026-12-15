@@ -321,19 +321,7 @@ impl RnWorkspaceBrowser {
                     .downcast::<gio::FileInfo>()
                     .unwrap();
                 if let Some(input_file) = file_info.attribute_object("standard::file") {
-                    glib::spawn_future_local(clone!(
-                        #[weak]
-                        appwindow,
-                        async move {
-                            appwindow
-                                .open_file_w_dialogs(
-                                    input_file.downcast::<gio::File>().unwrap(),
-                                    None,
-                                    true,
-                                )
-                                .await;
-                        }
-                    ));
+                    open_file_once(&appwindow, input_file.downcast::<gio::File>().unwrap());
                 };
                 folders_filter.changed(FilterChange::Different);
                 folders_sorter.changed(SorterChange::Different);
@@ -363,6 +351,35 @@ impl RnWorkspaceBrowser {
             .list_selection_model
             .set_selected(position.unwrap_or(gtk4::INVALID_LIST_POSITION));
     }
+}
+
+thread_local! {
+    static LAST_OPEN: std::cell::RefCell<Option<(String, i64)>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Öffnet eine Datei aus der Seitenleiste. Ein Doppelklick löst sowohl das Aktivieren der Liste
+/// als auch das eigene Doppeltippen aus; dieselbe Datei wird deshalb kurz hintereinander nur
+/// einmal geöffnet.
+pub(crate) fn open_file_once(appwindow: &RnAppWindow, file: gio::File) {
+    let uri = file.uri().to_string();
+    let now = glib::monotonic_time();
+    let duplicate = LAST_OPEN.with_borrow_mut(|last| {
+        let dup = last
+            .as_ref()
+            .is_some_and(|(u, t)| u == &uri && now - t < 1_000_000);
+        *last = Some((uri, now));
+        dup
+    });
+    if duplicate {
+        return;
+    }
+    glib::spawn_future_local(clone!(
+        #[weak]
+        appwindow,
+        async move {
+            appwindow.open_file_w_dialogs(file, None, true).await;
+        }
+    ));
 }
 
 fn create_files_list_row_factory(appwindow: &RnAppWindow) -> SignalListItemFactory {

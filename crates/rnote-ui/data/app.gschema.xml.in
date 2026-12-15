@@ -13,6 +13,18 @@
       <default>false</default>
       <summary>Default window maximized behaviour</summary>
     </key>
+    <key name="sidebar-width" type="i">
+      <default>360</default>
+      <summary>Width of the sidebar in pixels, set by dragging its edge</summary>
+    </key>
+    <key name="sidebar-page" type="s">
+      <default>"workspacebrowser_page"</default>
+      <summary>The visible page of the sidebar</summary>
+    </key>
+    <key name="calculator-state" type="s">
+      <default>""</default>
+      <summary>Mode, memory, variables and history of the calculator (JSON)</summary>
+    </key>
     <key name="sidebar-show" type="b">
       <default>false</default>
       <summary>Whether the sidebar is shown or not</summary>
