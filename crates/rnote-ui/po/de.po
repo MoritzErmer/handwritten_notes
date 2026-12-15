@@ -3365,6 +3365,33 @@ msgstr "Haltedauer (ms)"
 msgid "How long the pen must be held still"
 msgstr "Wie lange der Stift ruhig gehalten werden muss"
 
+msgid "Smooth Handwriting"
+msgstr "Handschrift glätten"
+
+msgid "Evens out the shaking of the hand when the pen is lifted. To straighten slanted lines, select them and use “Straighten Lines” in the selector."
+msgstr "Gleicht das Zittern der Hand aus, sobald der Stift abgesetzt wird. Um schiefe Zeilen zu begradigen, diese auswählen und im Auswahlwerkzeug „Zeilen begradigen“ nutzen."
+
+msgid "Smoothing"
+msgstr "Glättung"
+
+msgid "0 turns it off, 10 is the strongest"
+msgstr "0 schaltet sie aus, 10 ist am stärksten"
+
+msgid "Straighten Lines: Rotate Slanted Lines of Handwriting in the Selection to Horizontal"
+msgstr "Zeilen begradigen: Schiefe Zeilen der Handschrift in der Auswahl waagerecht drehen"
+
+msgid "Select the handwriting to straighten first"
+msgstr "Zuerst die Handschrift auswählen, die begradigt werden soll"
+
+msgid "The lines are already straight"
+msgstr "Die Zeilen sind schon gerade"
+
+msgid "Straightened one line"
+msgstr "Eine Zeile begradigt"
+
+msgid "Straightened {} lines"
+msgstr "{} Zeilen begradigt"
+
 msgid "Detected Pen Input"
 msgstr "Erkannte Stifteingabe"
 
