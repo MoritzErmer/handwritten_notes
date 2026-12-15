@@ -3556,3 +3556,6 @@ msgstr "Gemischt"
 
 msgid "Digits for Fix / Sci"
 msgstr "Stellen bei Fix / Sci"
+
+msgid "Preview"
+msgstr "Vorschau"
