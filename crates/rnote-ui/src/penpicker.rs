@@ -26,6 +26,8 @@ mod imp {
         #[template_child]
         pub(crate) shaper_toggle: TemplateChild<ToggleButton>,
         #[template_child]
+        pub(crate) stamp_toggle: TemplateChild<ToggleButton>,
+        #[template_child]
         pub(crate) typewriter_toggle: TemplateChild<ToggleButton>,
         #[template_child]
         pub(crate) eraser_toggle: TemplateChild<ToggleButton>,
@@ -105,6 +107,10 @@ impl RnPenPicker {
 
     pub(crate) fn shaper_toggle(&self) -> ToggleButton {
         self.imp().shaper_toggle.get()
+    }
+
+    pub(crate) fn stamp_toggle(&self) -> ToggleButton {
+        self.imp().stamp_toggle.get()
     }
 
     pub(crate) fn typewriter_toggle(&self) -> ToggleButton {
@@ -238,6 +244,16 @@ impl RnPenPicker {
             move |shaper_toggle| {
                 if shaper_toggle.is_active() {
                     appwindow.set_pen_style_with_lock(PenStyle::Shaper);
+                }
+            }
+        ));
+
+        imp.stamp_toggle.connect_toggled(clone!(
+            #[weak]
+            appwindow,
+            move |stamp_toggle| {
+                if stamp_toggle.is_active() {
+                    appwindow.set_pen_style_with_lock(PenStyle::Stamp);
                 }
             }
         ));

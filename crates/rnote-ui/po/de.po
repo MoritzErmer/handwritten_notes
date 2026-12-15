@@ -3556,3 +3556,132 @@ msgstr "Gemischt"
 
 msgid "Digits for Fix / Sci"
 msgstr "Stellen bei Fix / Sci"
+
+msgid "Stamps"
+msgstr "Stempel"
+
+msgid "AND Gate"
+msgstr "UND-Gatter"
+
+msgid "OR Gate"
+msgstr "ODER-Gatter"
+
+msgid "NOT Gate"
+msgstr "NICHT-Gatter"
+
+msgid "NAND Gate"
+msgstr "NAND-Gatter"
+
+msgid "NOR Gate"
+msgstr "NOR-Gatter"
+
+msgid "XOR Gate"
+msgstr "XOR-Gatter"
+
+msgid "XNOR Gate"
+msgstr "XNOR-Gatter"
+
+msgid "Buffer"
+msgstr "Treiber"
+
+msgid "AND Gate (IEC)"
+msgstr "UND-Gatter (DIN)"
+
+msgid "OR Gate (IEC)"
+msgstr "ODER-Gatter (DIN)"
+
+msgid "NOT Gate (IEC)"
+msgstr "NICHT-Gatter (DIN)"
+
+msgid "NAND Gate (IEC)"
+msgstr "NAND-Gatter (DIN)"
+
+msgid "NOR Gate (IEC)"
+msgstr "NOR-Gatter (DIN)"
+
+msgid "XOR Gate (IEC)"
+msgstr "XOR-Gatter (DIN)"
+
+msgid "XNOR Gate (IEC)"
+msgstr "XNOR-Gatter (DIN)"
+
+msgid "Multiplexer"
+msgstr "Multiplexer"
+
+msgid "Demultiplexer"
+msgstr "Demultiplexer"
+
+msgid "D Flip-Flop"
+msgstr "D-Flipflop"
+
+msgid "ALU"
+msgstr "ALU"
+
+msgid "Half Adder"
+msgstr "Halbaddierer"
+
+msgid "Full Adder"
+msgstr "Volladdierer"
+
+msgid "Resistor"
+msgstr "Widerstand"
+
+msgid "Capacitor"
+msgstr "Kondensator"
+
+msgid "Inductor"
+msgstr "Spule"
+
+msgid "Diode"
+msgstr "Diode"
+
+msgid "Voltage Source"
+msgstr "Spannungsquelle"
+
+msgid "Ground"
+msgstr "Masse"
+
+msgid "Switch"
+msgstr "Schalter"
+
+msgid "Lamp"
+msgstr "Lampe"
+
+msgid "NPN Transistor"
+msgstr "NPN-Transistor"
+
+msgid "Double Arrow"
+msgstr "Doppelpfeil"
+
+msgid "Checkmark"
+msgstr "Haken"
+
+msgid "Cross"
+msgstr "Kreuz"
+
+msgid "Clock Signal"
+msgstr "Taktsignal"
+
+msgid "Junction Dot"
+msgstr "Verbindungspunkt"
+
+msgid "Logic Gates (US)"
+msgstr "Logikgatter (US)"
+
+msgid "Logic Gates (IEC)"
+msgstr "Logikgatter (DIN)"
+
+msgid "Digital Blocks"
+msgstr "Digitale Bausteine"
+
+msgid "Circuit Symbols"
+msgstr "Schaltzeichen"
+
+msgid "Arrows and Shapes"
+msgstr "Pfeile und Formen"
+
+msgid "Stamp Line Width"
+msgstr "Linienstärke der Stempel"
+
+msgid "Stamp Size in Percent (when placed with a tap, drag to choose any size)"
+msgstr "Stempelgröße in Prozent (beim Antippen, durch Ziehen beliebige Größe wählen)"

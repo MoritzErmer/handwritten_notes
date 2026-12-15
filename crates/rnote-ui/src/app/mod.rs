@@ -9,10 +9,11 @@ use crate::{
     RnStrokeContentPreview, RnStrokeWidthPicker, RnUnitEntry, RnWorkspaceBrowser,
     colorpicker::RnColorPad, colorpicker::RnColorSetter, config, penssidebar::RnBrushPage,
     penssidebar::RnEraserPage, penssidebar::RnSelectorPage, penssidebar::RnShaperPage,
-    penssidebar::RnToolsPage, penssidebar::RnTypewriterPage, settingspanel::RnPenShortcutRow,
-    strokewidthpicker::RnStrokeWidthPreview, strokewidthpicker::RnStrokeWidthSetter,
-    strokewidthpicker::StrokeWidthPreviewStyle, workspacebrowser::RnFileRow,
-    workspacebrowser::RnWorkspacesBar, workspacebrowser::workspacesbar::RnWorkspaceRow,
+    penssidebar::RnStampPage, penssidebar::RnToolsPage, penssidebar::RnTypewriterPage,
+    settingspanel::RnPenShortcutRow, strokewidthpicker::RnStrokeWidthPreview,
+    strokewidthpicker::RnStrokeWidthSetter, strokewidthpicker::StrokeWidthPreviewStyle,
+    workspacebrowser::RnFileRow, workspacebrowser::RnWorkspacesBar,
+    workspacebrowser::workspacesbar::RnWorkspaceRow,
 };
 use adw::subclass::prelude::AdwApplicationImpl;
 use gtk4::{WindowGroup, gio, glib, glib::clone, prelude::*, subclass::prelude::*};
@@ -118,6 +119,7 @@ mod imp {
             RnSelectorPage::static_type();
             RnTypewriterPage::static_type();
             RnToolsPage::static_type();
+            RnStampPage::static_type();
             RnWorkspaceBrowser::static_type();
             RnWorkspacesBar::static_type();
             RnFileRow::static_type();

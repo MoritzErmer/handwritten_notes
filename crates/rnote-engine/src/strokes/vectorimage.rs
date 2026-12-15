@@ -34,6 +34,13 @@ pub struct VectorImage {
     pub intrinsic_size: Vector2,
     #[serde(rename = "rectangle")]
     pub rectangle: Rectangle,
+    /// Whether the eraser removes this image. Set for stamps, so that they behave like ink.
+    #[serde(
+        rename = "erasable",
+        default,
+        skip_serializing_if = "std::ops::Not::not"
+    )]
+    pub erasable: bool,
 }
 
 impl Default for VectorImage {
@@ -42,6 +49,7 @@ impl Default for VectorImage {
             svg_data: String::default(),
             intrinsic_size: Vector2::ZERO,
             rectangle: Rectangle::default(),
+            erasable: false,
         }
     }
 }
@@ -202,6 +210,7 @@ impl VectorImage {
             svg_data,
             intrinsic_size,
             rectangle,
+            erasable: false,
         })
     }
 

@@ -73,6 +73,7 @@ rnote_ui_sources = files(
     'penssidebar/mod.rs',
     'penssidebar/selectorpage.rs',
     'penssidebar/shaperpage.rs',
+    'penssidebar/stamppage.rs',
     'penssidebar/toolspage.rs',
     'penssidebar/typewriterpage.rs',
     'settingspanel/mod.rs',

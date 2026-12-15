@@ -2,7 +2,7 @@
 use super::penmode::PenModeState;
 use super::shortcuts::ShortcutMode;
 use super::{
-    Brush, Eraser, Pen, PenBehaviour, PenMode, PenStyle, Selector, Shaper, Tools, Typewriter,
+    Brush, Eraser, Pen, PenBehaviour, PenMode, PenStyle, Selector, Shaper, Stamp, Tools, Typewriter,
 };
 use crate::DrawableOnDoc;
 use crate::camera::NudgeDirection;
@@ -499,6 +499,7 @@ impl PenHolder {
             PenStyle::Eraser => BacklogPolicy::Limit(Duration::from_millis(33)),
             PenStyle::Selector => BacklogPolicy::Limit(Duration::from_millis(33)),
             PenStyle::Tools => BacklogPolicy::Disable,
+            PenStyle::Stamp => BacklogPolicy::Limit(Duration::from_millis(8)),
         };
 
         // Report the current text input state.
@@ -535,5 +536,6 @@ fn new_pen(pen_style: PenStyle) -> Pen {
         PenStyle::Eraser => Pen::Eraser(Eraser::default()),
         PenStyle::Selector => Pen::Selector(Selector::default()),
         PenStyle::Tools => Pen::Tools(Tools::default()),
+        PenStyle::Stamp => Pen::Stamp(Stamp::default()),
     }
 }

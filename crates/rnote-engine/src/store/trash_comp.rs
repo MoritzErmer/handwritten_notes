@@ -104,6 +104,12 @@ impl StrokeStore {
                                 }
                             }
                         }
+                        // Stamps are erased as a whole when touched
+                        Stroke::VectorImage(vectorimage) if vectorimage.erasable => {
+                            if eraser_bounds.intersects(&stroke.bounds()) {
+                                trash_current_stroke = true;
+                            }
+                        }
                         // Ignore other strokes when trashing with the Eraser
                         Stroke::TextStroke(_) | Stroke::VectorImage(_) | Stroke::BitmapImage(_) => {
                         }
@@ -219,6 +225,13 @@ impl StrokeStore {
                                     modified_keys.push(key);
                                 }
                             }
+                        }
+                    }
+                    // Stamps are erased as a whole when touched
+                    Stroke::VectorImage(vectorimage) if vectorimage.erasable => {
+                        if eraser_bounds.intersects(&stroke_bounds) {
+                            trash_current_stroke = true;
+                            modified_keys.push(key);
                         }
                     }
                     // Ignore other strokes when trashing with the Eraser
