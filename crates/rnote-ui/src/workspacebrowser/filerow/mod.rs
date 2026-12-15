@@ -21,6 +21,8 @@ mod imp {
         pub(crate) position: Cell<u32>,
         pub(crate) drag_source: DragSource,
         pub(crate) action_group: gio::SimpleActionGroup,
+        /// Zeit (µs) und Ort des letzten Tippens, um ein Doppeltippen zu erkennen.
+        pub(crate) last_tap: Cell<Option<(i64, f64, f64)>>,
 
         #[template_child]
         pub(crate) file_image: TemplateChild<Image>,
@@ -43,6 +45,7 @@ mod imp {
 
             Self {
                 action_group: gio::SimpleActionGroup::new(),
+                last_tap: Cell::new(None),
                 position: Cell::new(0),
                 current_file: RefCell::new(None),
                 drag_source,
@@ -140,6 +143,43 @@ mod imp {
                 obj,
                 move |_rightclick_gesture, _n_press, _x, _y| {
                     filerow.imp().popovermenu.popup();
+                }
+            ));
+
+            // Doppelklick oder Doppeltippen öffnet die Datei. Mit dem Stift landen die zwei
+            // Tipper selten genau auf demselben Punkt, darum großzügiger als der Systemwert.
+            let open_gesture = GestureClick::builder()
+                .name("open_gesture")
+                .button(0)
+                .build();
+            obj.add_controller(open_gesture.clone());
+            open_gesture.connect_released(clone!(
+                #[weak(rename_to=filerow)]
+                obj,
+                move |gesture, _n_press, x, y| {
+                    if gesture.current_button() > gdk::BUTTON_PRIMARY {
+                        return;
+                    }
+                    // Nicht beim Antippen des Menüknopfs.
+                    if let Some(picked) = filerow.pick(x, y, gtk4::PickFlags::DEFAULT)
+                        && picked.is_ancestor(&filerow.imp().menubutton.get())
+                    {
+                        return;
+                    }
+                    let now = glib::monotonic_time();
+                    let imp = filerow.imp();
+                    match imp.last_tap.get() {
+                        Some((t, lx, ly)) if now - t < 650_000 && (x - lx).hypot(y - ly) < 40.0 => {
+                            imp.last_tap.set(None);
+                            if let Some(file) = filerow.current_file()
+                                && let Some(appwindow) =
+                                    filerow.root().and_downcast::<RnAppWindow>()
+                            {
+                                crate::workspacebrowser::open_file_once(&appwindow, file);
+                            }
+                        }
+                        _ => imp.last_tap.set(Some((now, x, y))),
+                    }
                 }
             ));
 

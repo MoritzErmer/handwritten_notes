@@ -17,6 +17,9 @@ use std::ops::Range;
 use std::time::Instant;
 use tracing::error;
 
+/// Strokes produced by an import, each with an optional layer.
+type ImportedStrokes = Vec<(Stroke, Option<StrokeLayer>)>;
+
 #[derive(
     Debug, Clone, Copy, Serialize, Deserialize, num_derive::FromPrimitive, num_derive::ToPrimitive,
 )]
@@ -228,7 +231,7 @@ impl Engine {
         insert_pos: Vector2,
         page_range: Option<Range<usize>>,
         password: Option<String>,
-    ) -> oneshot::Receiver<anyhow::Result<Vec<(Stroke, Option<StrokeLayer>)>>> {
+    ) -> oneshot::Receiver<anyhow::Result<ImportedStrokes>> {
         let pdf_import_prefs = self.config.read().import_prefs.pdf_import_prefs;
         self.generate_pdf_pages_from_bytes_w_prefs(
             bytes,
@@ -248,9 +251,9 @@ impl Engine {
         page_range: Option<Range<usize>>,
         password: Option<String>,
         pdf_import_prefs: PdfImportPrefs,
-    ) -> oneshot::Receiver<anyhow::Result<Vec<(Stroke, Option<StrokeLayer>)>>> {
+    ) -> oneshot::Receiver<anyhow::Result<ImportedStrokes>> {
         let (oneshot_sender, oneshot_receiver) =
-            oneshot::channel::<anyhow::Result<Vec<(Stroke, Option<StrokeLayer>)>>>();
+            oneshot::channel::<anyhow::Result<ImportedStrokes>>();
         let format = self.document.config.format;
         let insert_pos = if pdf_import_prefs.adjust_document {
             Vector2::ZERO
@@ -259,7 +262,7 @@ impl Engine {
         };
 
         rayon::spawn(move || {
-            let result = || -> anyhow::Result<Vec<(Stroke, Option<StrokeLayer>)>> {
+            let result = || -> anyhow::Result<ImportedStrokes> {
                 match pdf_import_prefs.pages_type {
                     PdfImportPagesType::Bitmap => {
                         let bitmapimages = BitmapImage::from_pdf_bytes(
@@ -272,7 +275,7 @@ impl Engine {
                         )?
                         .into_iter()
                         .map(|s| (Stroke::BitmapImage(s), Some(StrokeLayer::Document)))
-                        .collect::<Vec<(Stroke, Option<StrokeLayer>)>>();
+                        .collect::<ImportedStrokes>();
                         Ok(bitmapimages)
                     }
                     PdfImportPagesType::Vector => {
@@ -286,7 +289,7 @@ impl Engine {
                         )?
                         .into_iter()
                         .map(|s| (Stroke::VectorImage(s), Some(StrokeLayer::Document)))
-                        .collect::<Vec<(Stroke, Option<StrokeLayer>)>>();
+                        .collect::<ImportedStrokes>();
                         Ok(vectorimages)
                     }
                 }
@@ -331,7 +334,7 @@ impl Engine {
     /// Import the generated strokes into the store.
     pub fn import_generated_content(
         &mut self,
-        strokes: Vec<(Stroke, Option<StrokeLayer>)>,
+        strokes: ImportedStrokes,
         adjust_document: bool,
     ) -> WidgetFlags {
         self.import_generated_content_w_options(strokes, adjust_document, !adjust_document)
@@ -341,7 +344,7 @@ impl Engine {
     /// the imported strokes should be selected.
     pub fn import_generated_content_w_options(
         &mut self,
-        strokes: Vec<(Stroke, Option<StrokeLayer>)>,
+        strokes: ImportedStrokes,
         adjust_document: bool,
         select: bool,
     ) -> WidgetFlags {
