@@ -35,6 +35,7 @@ pub(crate) mod strokecontentpaintable;
 pub(crate) mod strokecontentpreview;
 pub(crate) mod strokewidthpicker;
 pub(crate) mod unitentry;
+pub(crate) mod updater;
 pub(crate) mod utils;
 pub(crate) mod workspacebrowser;
 

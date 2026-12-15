@@ -2,15 +2,16 @@
 
 name: Build Windows Installer
 
+# Every push to main is a finished version: it is built and published as a
+# GitHub release, which the installed app's updater picks up.
+# Pushes to development branches (claude/**) only build the installer as a
+# workflow artifact, to check that it builds.
 "on":
-  release:
-    types: [published]
   workflow_dispatch:
-  # Build an installer for every change on the development branch of this fork,
-  # it can be downloaded from the workflow run's artifacts.
   push:
     branches:
-      - "claude/gracious-cori-3phyaj"
+      - "main"
+      - "claude/**"
 
 concurrency:
   group: win-installer-${{ github.ref }}
@@ -20,8 +21,11 @@ jobs:
   build:
     runs-on: windows-2025
     permissions:
-      # needed for uploading release artifact
+      # needed for creating the release
       contents: write
+    env:
+      BUILD_NUMBER: ${{ github.run_number }}
+      IS_RELEASE: ${{ github.ref == 'refs/heads/main' }}
     defaults:
       run:
         shell: msys2 {0}
@@ -46,8 +50,7 @@ jobs:
         id: set_installer_name
         shell: bash
         run: |
-          echo "name=rnote-win-installer-$(echo ${GITHUB_REF_NAME#v} \
-            | sed -e 's/[^A-Za-z0-9._-]/_/g')-x86_64" >> $GITHUB_OUTPUT
+          echo "name=rnote-win-installer-build-${BUILD_NUMBER}-x86_64" >> $GITHUB_OUTPUT
 
       - name: Setup MSYS2
         uses: msys2/setup-msys2@v2.33.0
@@ -76,6 +79,10 @@ jobs:
       - name: Setup
         run: just ci=true setup-win-installer '${{ steps.set_installer_name.outputs.name }}'
 
+      - name: Write build number
+        # installed next to the app, the updater compares it with the newest release
+        run: echo "${BUILD_NUMBER}" > _mesonbuild/build-info.txt
+
       - name: Build
         run: just ci=true build
 
@@ -89,9 +96,22 @@ jobs:
           path: _mesonbuild/${{ steps.set_installer_name.outputs.name }}.exe
           if-no-files-found: error
 
-      - name: Upload installer (release asset)
-        if: ${{ github.event_name == 'release' }}
-        shell: powershell
+      - name: Publish release
+        if: ${{ env.IS_RELEASE == 'true' }}
+        shell: bash
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release upload ${{ github.ref_name }} _mesonbuild/${{ steps.set_installer_name.outputs.name }}.exe
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INSTALLER: _mesonbuild/${{ steps.set_installer_name.outputs.name }}.exe
+        run: |
+          cp "$INSTALLER" Rnote-Setup.exe
+          version=$(grep -m1 '^version' Cargo.toml | cut -d '"' -f2)
+          {
+            echo "Rnote ${version}, Build ${BUILD_NUMBER} (${GITHUB_SHA::7})"
+            echo
+            git log -1 --pretty=%B
+          } > notes.md
+          gh release create "build-${BUILD_NUMBER}" Rnote-Setup.exe \
+            --target "$GITHUB_SHA" \
+            --title "Rnote ${version} (Build ${BUILD_NUMBER})" \
+            --notes-file notes.md \
+            --latest
