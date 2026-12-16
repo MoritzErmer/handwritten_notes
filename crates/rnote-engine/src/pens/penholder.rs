@@ -210,6 +210,7 @@ impl PenHolder {
             .current_pen
             .handle_event(event.clone(), now, engine_view);
         widget_flags |= wf | self.handle_pen_progress(event_result.progress, engine_view);
+        widget_flags |= self.handle_brush_select_request(engine_view);
 
         if !event_result.handled {
             let (propagate, wf) = self.handle_pen_event_global(event, now, engine_view);
@@ -482,6 +483,27 @@ impl PenHolder {
         }
 
         self.progress = progress;
+
+        widget_flags
+    }
+
+    /// When a loop drawn with the brush was turned into a selection, temporarily switch to the
+    /// selector so it can be moved. Once the selection is dismissed, the brush is back.
+    fn handle_brush_select_request(&mut self, engine_view: &mut EngineViewMut) -> WidgetFlags {
+        let mut widget_flags = WidgetFlags::default();
+        let Pen::Brush(brush) = &mut self.current_pen else {
+            return widget_flags;
+        };
+        let Some(selection) = brush.take_select_request() else {
+            return widget_flags;
+        };
+
+        widget_flags |= self.change_style_override(Some(PenStyle::Selector), engine_view);
+        engine_view.store.set_selected_keys(&selection, true);
+        widget_flags |= self.current_pen.update_state(engine_view);
+        widget_flags.store_modified = true;
+        widget_flags.deselect_color_setters = true;
+        widget_flags.redraw = true;
 
         widget_flags
     }

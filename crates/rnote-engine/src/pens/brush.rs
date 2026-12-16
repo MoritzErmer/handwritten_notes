@@ -2,6 +2,7 @@
 use super::PenBehaviour;
 use super::PenStyle;
 use super::handwriting;
+use super::loopselect::SelectOffer;
 use super::pensconfig::brushconfig::BrushStyle;
 use super::shaperecognition::{self, RecognizedShape, ShapeDrag};
 use crate::engine::{EngineView, EngineViewMut};
@@ -68,12 +69,18 @@ impl HoldState {
 #[derive(Debug)]
 pub struct Brush {
     state: BrushState,
+    /// Offer to select what a just drawn loop encloses.
+    select_offer: Option<SelectOffer>,
+    /// Strokes to select, set when the offer was accepted. Taken by the pen holder.
+    select_request: Option<Vec<StrokeKey>>,
 }
 
 impl Default for Brush {
     fn default() -> Self {
         Self {
             state: BrushState::Idle,
+            select_offer: None,
+            select_request: None,
         }
     }
 }
@@ -91,8 +98,18 @@ impl PenBehaviour for Brush {
         PenStyle::Brush
     }
 
-    fn update_state(&mut self, _engine_view: &mut EngineViewMut) -> WidgetFlags {
-        WidgetFlags::default()
+    fn update_state(&mut self, engine_view: &mut EngineViewMut) -> WidgetFlags {
+        let mut widget_flags = WidgetFlags::default();
+        // e.g. after undo, the loop or its content might be gone.
+        if self
+            .select_offer
+            .as_ref()
+            .is_some_and(|offer| !offer.is_valid(&engine_view.as_im()))
+        {
+            self.select_offer = None;
+            widget_flags.redraw = true;
+        }
+        widget_flags
     }
 
     fn handle_animation_frame(&mut self, engine_view: &mut EngineViewMut) {
@@ -106,6 +123,13 @@ impl PenBehaviour for Brush {
         engine_view: &mut EngineViewMut,
     ) -> (EventResult<PenProgress>, WidgetFlags) {
         let mut widget_flags = WidgetFlags::default();
+
+        if matches!(self.state, BrushState::Idle)
+            && let Some(event_result) =
+                self.handle_select_offer_event(&event, engine_view, &mut widget_flags)
+        {
+            return (event_result, widget_flags);
+        }
 
         let event_result = match (&mut self.state, event) {
             (BrushState::Idle, PenEvent::Down { element, .. }) => {
@@ -398,10 +422,15 @@ impl PenBehaviour for Brush {
                             .document
                             .resize_autoexpand(engine_view.store, engine_view.camera);
 
+                        let finished_key = *current_stroke_key;
                         self.state = BrushState::Idle;
 
                         widget_flags |= engine_view.store.record(Instant::now());
                         widget_flags.store_modified = true;
+
+                        if engine_view.config.pens_config.brush_config.style != BrushStyle::Marker {
+                            self.select_offer = SelectOffer::detect(finished_key, engine_view);
+                        }
 
                         PenProgress::Finished
                     }
@@ -428,7 +457,10 @@ impl DrawableOnDoc for Brush {
             .style_for_current_options();
 
         match &self.state {
-            BrushState::Idle => None,
+            BrushState::Idle => self
+                .select_offer
+                .as_ref()
+                .map(|offer| offer.button_bounds(engine_view.camera.total_zoom())),
             BrushState::Drawing { path_builder, .. } => {
                 path_builder.bounds(&style, engine_view.camera.zoom())
             }
@@ -443,7 +475,11 @@ impl DrawableOnDoc for Brush {
         cx.save().map_err(|e| anyhow::anyhow!("{e:?}"))?;
 
         match &self.state {
-            BrushState::Idle => {}
+            BrushState::Idle => {
+                if let Some(offer) = &self.select_offer {
+                    offer.draw(cx, engine_view.camera.total_zoom())?;
+                }
+            }
             BrushState::Drawing {
                 hold: HoldState {
                     snapped: Some(_), ..
@@ -479,6 +515,74 @@ impl DrawableOnDoc for Brush {
 
 impl Brush {
     const INPUT_OVERSHOOT: f64 = 30.0;
+
+    /// Take the strokes that should be selected after the user accepted the "select" offer.
+    pub(crate) fn take_select_request(&mut self) -> Option<Vec<StrokeKey>> {
+        self.select_request.take()
+    }
+
+    /// Handle an event while the "select" offer for a loop is shown.
+    ///
+    /// Returns `None` when the event should be handled as usual.
+    fn handle_select_offer_event(
+        &mut self,
+        event: &PenEvent,
+        engine_view: &mut EngineViewMut,
+        widget_flags: &mut WidgetFlags,
+    ) -> Option<EventResult<PenProgress>> {
+        let offer = self.select_offer.as_mut()?;
+        let total_zoom = engine_view.camera.total_zoom();
+        let swallowed = EventResult {
+            handled: true,
+            propagate: EventPropagation::Stop,
+            progress: PenProgress::InProgress,
+        };
+
+        match event {
+            PenEvent::Down { element, .. } => {
+                if offer.tapping {
+                    return Some(swallowed);
+                }
+                if offer.hits(element.pos, total_zoom) {
+                    offer.tapping = true;
+                    widget_flags.redraw = true;
+                    return Some(swallowed);
+                }
+                // Writing on: the loop stays as ink.
+                self.select_offer = None;
+                widget_flags.redraw = true;
+                None
+            }
+            PenEvent::Up { element, .. } => {
+                if !offer.tapping {
+                    return None;
+                }
+                let offer = self.select_offer.take()?;
+                widget_flags.redraw = true;
+                if !offer.hits(element.pos, total_zoom) || !offer.is_valid(&engine_view.as_im()) {
+                    return Some(EventResult {
+                        progress: PenProgress::Finished,
+                        ..swallowed
+                    });
+                }
+                let selection = offer.accept(engine_view);
+                widget_flags.store_modified = true;
+                *widget_flags |= engine_view.store.record(Instant::now());
+                if !selection.is_empty() {
+                    self.select_request = Some(selection);
+                }
+                Some(swallowed)
+            }
+            PenEvent::Cancel => {
+                self.select_offer = None;
+                widget_flags.redraw = true;
+                None
+            }
+            PenEvent::Proximity { .. } | PenEvent::KeyPressed { .. } | PenEvent::Text { .. } => {
+                None
+            }
+        }
+    }
     /// How far the pen may move (in surface pixels) while still counting as held still.
     const HOLD_TOLERANCE_SURFACE: f64 = 6.0;
 

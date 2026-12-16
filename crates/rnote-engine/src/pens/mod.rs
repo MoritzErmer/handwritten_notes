@@ -2,6 +2,7 @@
 pub mod brush;
 pub mod eraser;
 pub(crate) mod handwriting;
+pub(crate) mod loopselect;
 pub mod penbehaviour;
 pub mod penholder;
 pub mod penmode;
