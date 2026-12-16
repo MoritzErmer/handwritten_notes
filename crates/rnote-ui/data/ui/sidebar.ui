@@ -73,6 +73,17 @@
                     </property>
                   </object>
                 </child>
+                <!-- document preview page -->
+                <child>
+                  <object class="AdwViewStackPage">
+                    <property name="name">docpreview_page</property>
+                    <property name="title" translatable="yes">Preview</property>
+                    <property name="icon-name">docpreview-symbolic</property>
+                    <property name="child">
+                      <object class="RnDocPreview" id="doc_preview"></object>
+                    </property>
+                  </object>
+                </child>
                 <!-- calculator page -->
                 <child>
                   <object class="AdwViewStackPage">

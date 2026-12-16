@@ -500,6 +500,11 @@ impl RnAppWindow {
             canvas.set_unsaved_changes(true);
             canvas.set_empty(false);
         }
+        if widget_flags.store_modified || widget_flags.resize {
+            self.sidebar()
+                .doc_preview()
+                .doc_changed(canvas, widget_flags.store_modified);
+        }
         if widget_flags.view_modified {
             canvas.queue_allocate();
         }

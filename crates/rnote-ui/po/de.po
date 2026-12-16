@@ -3685,3 +3685,5 @@ msgstr "Linienstärke der Stempel"
 
 msgid "Stamp Size in Percent (when placed with a tap, drag to choose any size)"
 msgstr "Stempelgröße in Prozent (beim Antippen, durch Ziehen beliebige Größe wählen)"
+msgid "Preview"
+msgstr "Vorschau"
