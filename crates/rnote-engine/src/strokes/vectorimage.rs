@@ -41,6 +41,14 @@ pub struct VectorImage {
         skip_serializing_if = "std::ops::Not::not"
     )]
     pub erasable: bool,
+    /// Whether this image is an imported PDF page. PDF pages get a thin border on the canvas and can be
+    /// rotated and reordered as pages.
+    #[serde(
+        rename = "pdf_page",
+        default,
+        skip_serializing_if = "std::ops::Not::not"
+    )]
+    pub pdf_page: bool,
 }
 
 impl Default for VectorImage {
@@ -50,6 +58,7 @@ impl Default for VectorImage {
             intrinsic_size: Vector2::ZERO,
             rectangle: Rectangle::default(),
             erasable: false,
+            pdf_page: false,
         }
     }
 }
@@ -86,16 +95,42 @@ impl Content for VectorImage {
 
     fn gen_images(
         &self,
-        _viewport: Aabb,
+        viewport: Aabb,
         image_scale: f64,
     ) -> Result<GeneratedContentImages, anyhow::Error> {
+        /// Above this many pixels the image is only rendered for the visible part.
+        /// Keeps the memory in check when zoomed in far, and stays below cairo's size limit.
+        const FULL_IMAGE_MAX_PIXELS: f64 = 24_000_000.0;
+        const FULL_IMAGE_MAX_SIDE: f64 = 16_000.0;
+
         let bounds = self.bounds();
-        // always generate full stroke images for vectorimages, they are too expensive to be repeatedly rendered
-        Ok(GeneratedContentImages::Full(vec![Image::gen_with_piet(
-            |piet_cx| self.draw(piet_cx, image_scale),
-            bounds,
-            image_scale,
-        )?]))
+        let px_extents = bounds.extents() * image_scale;
+        if px_extents[0] * px_extents[1] <= FULL_IMAGE_MAX_PIXELS
+            && px_extents[0] <= FULL_IMAGE_MAX_SIDE
+            && px_extents[1] <= FULL_IMAGE_MAX_SIDE
+        {
+            // generate full stroke images for vectorimages when possible, they are too expensive to be repeatedly rendered
+            return Ok(GeneratedContentImages::Full(vec![Image::gen_with_piet(
+                |piet_cx| self.draw(piet_cx, image_scale),
+                bounds,
+                image_scale,
+            )?]));
+        }
+        let Some(visible) = viewport.intersection(&bounds) else {
+            return Ok(GeneratedContentImages::Partial {
+                images: vec![],
+                viewport,
+            });
+        };
+        let svg = self.gen_svg()?;
+        Ok(GeneratedContentImages::Partial {
+            images: vec![Image::gen_with_cairo(
+                |cairo_cx| svg.draw_to_cairo(cairo_cx),
+                visible,
+                image_scale,
+            )?],
+            viewport,
+        })
     }
 
     fn update_geometry(&mut self) {}
@@ -211,6 +246,7 @@ impl VectorImage {
             intrinsic_size,
             rectangle,
             erasable: false,
+            pdf_page: false,
         })
     }
 
@@ -326,6 +362,10 @@ impl VectorImage {
                     svg.bounds.mins,
                     ImageSizeOption::ImposeSize(svg.bounds.extents()),
                 )
+                .map(|mut image| {
+                    image.pdf_page = true;
+                    image
+                })
             })
             .collect()
     }

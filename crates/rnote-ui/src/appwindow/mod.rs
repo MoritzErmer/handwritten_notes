@@ -516,6 +516,9 @@ impl RnAppWindow {
             self.sidebar()
                 .doc_preview()
                 .doc_changed(canvas, widget_flags.store_modified);
+            self.sidebar()
+                .page_overview()
+                .doc_changed(canvas, widget_flags.store_modified);
         }
         if widget_flags.view_modified {
             canvas.queue_allocate();

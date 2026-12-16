@@ -1,6 +1,7 @@
 // Imports
 use crate::{
-    RnAppMenu, RnAppWindow, RnCalculator, RnDocPreview, RnSettingsPanel, RnWorkspaceBrowser,
+    RnAppMenu, RnAppWindow, RnCalculator, RnDocPreview, RnPageOverview, RnSettingsPanel,
+    RnWorkspaceBrowser,
 };
 use gtk4::{
     Button, CompositeTemplate, GestureDrag, PackType, Widget, glib, glib::clone, prelude::*,
@@ -39,6 +40,8 @@ mod imp {
         pub(crate) calculator: TemplateChild<RnCalculator>,
         #[template_child]
         pub(crate) doc_preview: TemplateChild<RnDocPreview>,
+        #[template_child]
+        pub(crate) page_overview: TemplateChild<RnPageOverview>,
         #[template_child]
         pub(crate) view_switcher: TemplateChild<adw::InlineViewSwitcher>,
         #[template_child]
@@ -147,6 +150,10 @@ impl RnSidebar {
         self.imp().doc_preview.get()
     }
 
+    pub(crate) fn page_overview(&self) -> RnPageOverview {
+        self.imp().page_overview.get()
+    }
+
     pub(crate) fn init(&self, appwindow: &RnAppWindow) {
         let imp = self.imp();
 
@@ -176,6 +183,7 @@ impl RnSidebar {
         imp.workspacebrowser.get().init(appwindow);
         imp.settings_panel.get().init(appwindow);
         imp.doc_preview.get().init(appwindow);
+        imp.page_overview.get().init(appwindow);
 
         imp.left_close_button.connect_clicked(clone!(
             #[weak]

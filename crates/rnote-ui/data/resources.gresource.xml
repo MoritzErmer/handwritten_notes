@@ -128,6 +128,10 @@
         <file compressed="true">icons/scalable/actions/selection-trash-symbolic.svg</file>
         <file compressed="true">icons/scalable/actions/calculator-symbolic.svg</file>
         <file compressed="true">icons/scalable/actions/docpreview-symbolic.svg</file>
+        <file compressed="true">icons/scalable/actions/pageoverview-symbolic.svg</file>
+        <file compressed="true">icons/scalable/actions/page-rotate-left-symbolic.svg</file>
+        <file compressed="true">icons/scalable/actions/page-rotate-right-symbolic.svg</file>
+        <file compressed="true">icons/scalable/actions/page-drag-handle-symbolic.svg</file>
         <file compressed="true">icons/scalable/actions/settings-symbolic.svg</file>
         <file compressed="true">icons/scalable/actions/shapebuilder-arrow-symbolic.svg</file>
         <file compressed="true">icons/scalable/actions/shapebuilder-coordsystem2d-symbolic.svg</file>

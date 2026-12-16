@@ -84,6 +84,17 @@
                     </property>
                   </object>
                 </child>
+                <!-- page overview page -->
+                <child>
+                  <object class="AdwViewStackPage">
+                    <property name="name">pageoverview_page</property>
+                    <property name="title" translatable="yes">Pages</property>
+                    <property name="icon-name">pageoverview-symbolic</property>
+                    <property name="child">
+                      <object class="RnPageOverview" id="page_overview"></object>
+                    </property>
+                  </object>
+                </child>
                 <!-- calculator page -->
                 <child>
                   <object class="AdwViewStackPage">
