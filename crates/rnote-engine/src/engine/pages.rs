@@ -290,11 +290,20 @@ impl Engine {
     /// The rotated page keeps its width, so a portrait page becomes a smaller landscape page. Rotating it back
     /// restores the original size. The pages below move up or down to make room.
     pub fn rotate_doc_page(&mut self, index: usize, clockwise: bool) -> WidgetFlags {
+        if self.rotate_doc_page_strokes(index, clockwise) {
+            self.finish_page_change()
+        } else {
+            WidgetFlags::default()
+        }
+    }
+
+    /// Rotates the page strokes without updating the rendering. Returns whether anything changed.
+    fn rotate_doc_page_strokes(&mut self, index: usize, clockwise: bool) -> bool {
         let Some(slots) = self.pdf_slots() else {
-            return WidgetFlags::default();
+            return false;
         };
         let Some(&(key, old_bounds)) = slots.pages.get(index) else {
-            return WidgetFlags::default();
+            return false;
         };
         let angle = if clockwise {
             std::f64::consts::FRAC_PI_2
@@ -304,7 +313,7 @@ impl Engine {
         let center = old_bounds.center();
         let old_width = old_bounds.extents()[0];
         let Some(stroke) = self.store.get_stroke_mut(key) else {
-            return WidgetFlags::default();
+            return false;
         };
         stroke.rotate(angle, center);
         let rotated_width = stroke.bounds().extents()[0];
@@ -343,18 +352,27 @@ impl Engine {
             .collect();
         let order: Vec<usize> = (0..slots.pages.len()).collect();
         self.relayout_pdf_slots(&slots, &page_tops, &heights, &order);
-        self.finish_page_change()
+        true
     }
 
     /// Moves the page at index `from` to index `to`, together with everything that lies on it.
     pub fn move_doc_page(&mut self, from: usize, to: usize) -> WidgetFlags {
+        if self.move_doc_page_strokes(from, to) {
+            self.finish_page_change()
+        } else {
+            WidgetFlags::default()
+        }
+    }
+
+    /// Moves the page strokes without updating the rendering. Returns whether anything changed.
+    fn move_doc_page_strokes(&mut self, from: usize, to: usize) -> bool {
         if from == to {
-            return WidgetFlags::default();
+            return false;
         }
         if let Some(slots) = self.pdf_slots() {
             let n = slots.pages.len();
             if from >= n || to >= n {
-                return WidgetFlags::default();
+                return false;
             }
             let page_tops: Vec<f64> = slots.pages.iter().map(|(_, b)| b.mins[1]).collect();
             let heights: Vec<f64> = slots.pages.iter().map(|(_, b)| b.extents()[1]).collect();
@@ -364,7 +382,7 @@ impl Engine {
             let pages = self.doc_pages_bounds();
             let n = pages.len();
             if from >= n || to >= n {
-                return WidgetFlags::default();
+                return false;
             }
             let mut members = vec![vec![]; n];
             for key in self.store.stroke_keys_unordered() {
@@ -385,7 +403,7 @@ impl Engine {
                 self.translate_page_strokes(&members[slot], offset);
             }
         }
-        self.finish_page_change()
+        true
     }
 }
 
@@ -472,7 +490,7 @@ mod tests {
     #[test]
     fn move_page_carries_its_notes() {
         let (mut engine, pages, note) = engine_with_pages();
-        let _ = engine.move_doc_page(1, 0);
+        assert!(engine.move_doc_page_strokes(1, 0));
         assert!((top(&engine, pages[1]) - 0.0).abs() < 1e-6);
         assert!((top(&engine, pages[0]) - 140.0).abs() < 1e-6);
         assert!((top(&engine, pages[2]) - 280.0).abs() < 1e-6);
@@ -482,7 +500,7 @@ mod tests {
     #[test]
     fn rotate_page_keeps_width_and_notes() {
         let (mut engine, pages, note) = engine_with_pages();
-        let _ = engine.rotate_doc_page(1, true);
+        assert!(engine.rotate_doc_page_strokes(1, true));
         let rotated = engine.store.get_stroke_ref(pages[1]).unwrap().bounds();
         assert!((rotated.extents()[0] - 100.0).abs() < 1e-6);
         let landscape_height = 100.0 * 100.0 / 140.0;
@@ -492,7 +510,7 @@ mod tests {
         assert!((top(&engine, note) - 150.0).abs() < 1e-6);
         assert!((top(&engine, pages[2]) - (140.0 + landscape_height)).abs() < 1e-6);
         // rotating back restores the page
-        let _ = engine.rotate_doc_page(1, false);
+        assert!(engine.rotate_doc_page_strokes(1, false));
         let restored = engine.store.get_stroke_ref(pages[1]).unwrap().bounds();
         assert!((restored.extents()[1] - 140.0).abs() < 1e-6);
         assert!((top(&engine, pages[2]) - 280.0).abs() < 1e-6);
