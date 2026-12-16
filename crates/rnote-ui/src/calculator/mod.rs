@@ -586,10 +586,8 @@ mod imp {
         pub(super) key_buttons: RefCell<Vec<(Button, &'static KeyDef)>>,
         pub(super) settings: RefCell<Option<gio::Settings>>,
         pub(super) size_class: Cell<u8>,
-        /// Steuerfeld, Funktionstasten und Zifferntasten, deren Höhe `fit_keys` setzt.
-        pub(super) sized_parts: RefCell<Option<(gtk4::Grid, gtk4::Grid, gtk4::Grid)>>,
-        /// Zuletzt gesetzte Höhen dieser drei Teile.
-        pub(super) part_heights: Cell<(i32, i32, i32)>,
+        /// Das Steuerfeld mit SHIFT, ALPHA, Steuerkreuz, Modus, Verlauf und Kopieren.
+        pub(super) ctrl: RefCell<Option<gtk4::Grid>>,
         pub(super) updating: Cell<bool>,
     }
 
@@ -600,7 +598,6 @@ mod imp {
         type ParentType = Widget;
 
         fn class_init(klass: &mut Self::Class) {
-            klass.set_layout_manager_type::<gtk4::BinLayout>();
             klass.set_css_name("calculator");
         }
     }
@@ -619,9 +616,20 @@ mod imp {
     }
 
     impl WidgetImpl for RnCalculator {
+        fn measure(&self, orientation: Orientation, _for_size: i32) -> (i32, i32, i32, i32) {
+            match orientation {
+                Orientation::Horizontal => (200, 320, -1, -1),
+                _ => (420, 800, -1, -1),
+            }
+        }
+
+        fn request_mode(&self) -> gtk4::SizeRequestMode {
+            gtk4::SizeRequestMode::ConstantSize
+        }
+
         fn size_allocate(&self, width: i32, height: i32, baseline: i32) {
-            self.parent_size_allocate(width, height, baseline);
-            self.obj().fit_keys(width, height);
+            let _ = baseline;
+            self.obj().allocate_parts(width, height);
             // Schrift und Abstände der Tasten wachsen mit der Breite der Seitenleiste.
             let class = match width {
                 ..=320 => 0,
@@ -697,67 +705,88 @@ fn key_button(def: &'static KeyDef) -> Button {
     b
 }
 
-/// Höhe einer Funktionstaste im Verhältnis zu ihrer Breite.
-const FUNC_KEY_RATIO: f64 = 0.62;
-/// Höhe einer Zifferntaste im Verhältnis zu ihrer Breite.
-const NUM_KEY_RATIO: f64 = 0.72;
-/// Höhe des Steuerfelds im Verhältnis zur Breite einer seiner sieben Spalten.
-const CTRL_RATIO: f64 = 3.0;
-/// So hoch bleibt die Anzeige mindestens.
+/// Rand um den Rechner.
+const MARGIN: i32 = 8;
+/// Abstand zwischen Anzeige, Steuerfeld und Tasten.
+const GAP: i32 = 6;
+/// Anteil der Höhe, den die Anzeige bekommt, und ihre Grenzen.
+const DISPLAY_SHARE: f64 = 0.22;
 const DISPLAY_MIN_HEIGHT: f64 = 110.0;
+const DISPLAY_MAX_HEIGHT: f64 = 260.0;
+/// Höhen in Einheiten: das Steuerfeld, eine Reihe Funktionstasten, eine Reihe Zifferntasten.
+const CTRL_UNITS: f64 = 2.6;
+const FUNC_ROW_UNITS: f64 = 1.0;
+const NUM_ROW_UNITS: f64 = 1.2;
+/// Zeilen im Tastenraster pro Einheit, damit Funktions- und Zifferntasten im Verhältnis
+/// `FUNC_ROW_UNITS : NUM_ROW_UNITS` stehen.
+const FUNC_ROW_SPAN: i32 = 10;
+const NUM_ROW_SPAN: i32 = 12;
+/// Feste Abstände im Tastenbereich: je drei in den beiden Rastern und einer dazwischen.
+const KEYS_SPACING: f64 = 3.0 * 5.0 + 6.0 + 3.0 * 5.0;
+/// Zifferntasten werden höchstens so hoch wie dieses Vielfache ihrer Breite.
+const NUM_KEY_MAX_RATIO: f64 = 1.15;
+/// Kleinste Höhe einer Einheit.
+const MIN_UNIT: f64 = 26.0;
 
-/// Berechnet die Höhen von Steuerfeld, Funktionstasten und Zifferntasten für die gegebene
-/// Größe des Rechners. Die Tasten bekommen ein festes Seitenverhältnis; passt das nicht in die
-/// Höhe, werden alle gleichmäßig gestaucht.
-fn key_heights(width: i32, height: i32) -> (i32, i32, i32) {
-    const MARGIN: f64 = 16.0;
-    const GRID_SPACING: f64 = 5.0;
-    const CTRL_SPACING: f64 = 4.0;
-    let w = (width as f64 - MARGIN).max(0.0);
-    let h = (height as f64 - MARGIN).max(0.0);
-    let func_col = (w - 5.0 * GRID_SPACING) / 6.0;
-    let num_col = (w - 4.0 * GRID_SPACING) / 5.0;
-    let ctrl_col = (w - 6.0 * CTRL_SPACING) / 7.0;
-    let mut ctrl = ctrl_col * CTRL_RATIO;
-    let mut func_row = func_col * FUNC_KEY_RATIO;
-    let mut num_row = num_col * NUM_KEY_RATIO;
-    // Abstände: zwei im äußeren Kasten, einer zwischen den Rastern, je drei in den Rastern.
-    let fixed = 2.0 * 6.0 + 6.0 + 6.0 * GRID_SPACING + DISPLAY_MIN_HEIGHT;
-    let wanted = ctrl + 4.0 * func_row + 4.0 * num_row;
-    if wanted > 0.0 && wanted + fixed > h {
-        let scale = ((h - fixed) / wanted).clamp(0.0, 1.0);
-        ctrl *= scale;
-        func_row *= scale;
-        num_row *= scale;
+/// Aufteilung der Höhe: Anzeige, Steuerfeld und Tastenbereich.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct PartHeights {
+    display: i32,
+    ctrl: i32,
+    keys: i32,
+}
+
+/// Teilt die Höhe des Rechners auf. Die Anzeige bekommt einen festen Anteil, Steuerfeld und
+/// Tasten füllen den Rest ohne Lücke. Nur wenn die Tasten dabei deutlich höher als breit würden,
+/// bleiben sie bei dieser Grenze, und die Anzeige bekommt den übrigen Platz.
+fn part_heights(width: i32, height: i32) -> PartHeights {
+    let w = (width - 2 * MARGIN).max(0) as f64;
+    let h = (height - 2 * MARGIN).max(0) as f64;
+    let display = (h * DISPLAY_SHARE).clamp(DISPLAY_MIN_HEIGHT, DISPLAY_MAX_HEIGHT);
+    let rest = h - display - 2.0 * GAP as f64 - KEYS_SPACING;
+    let units = CTRL_UNITS + 4.0 * FUNC_ROW_UNITS + 4.0 * NUM_ROW_UNITS;
+    let num_col = (w - 4.0 * 5.0) / 5.0;
+    let max_unit = num_col * NUM_KEY_MAX_RATIO / NUM_ROW_UNITS;
+    let unit = (rest / units).min(max_unit).max(MIN_UNIT);
+    let ctrl = (unit * CTRL_UNITS).round();
+    let keys = (unit * 4.0 * (FUNC_ROW_UNITS + NUM_ROW_UNITS) + KEYS_SPACING).round();
+    let display = (h - 2.0 * GAP as f64 - ctrl - keys).max(DISPLAY_MIN_HEIGHT.min(display));
+    PartHeights {
+        display: display.round() as i32,
+        ctrl: ctrl as i32,
+        keys: keys as i32,
     }
-    let ctrl = ctrl.max(110.0);
-    let func_row = func_row.max(30.0);
-    let num_row = num_row.max(34.0);
-    (
-        ctrl.round() as i32,
-        (4.0 * func_row + 3.0 * GRID_SPACING).round() as i32,
-        (4.0 * num_row + 3.0 * GRID_SPACING).round() as i32,
-    )
 }
 
 impl RnCalculator {
-    /// Setzt die Höhen der Tasten passend zur aktuellen Größe.
-    fn fit_keys(&self, width: i32, height: i32) {
-        let heights = key_heights(width, height);
-        if heights == self.imp().part_heights.get() {
-            return;
+    /// Ordnet Anzeige, Steuerfeld und Tasten untereinander an.
+    fn allocate_parts(&self, width: i32, height: i32) {
+        let imp = self.imp();
+        let p = part_heights(width, height);
+        let w = (width - 2 * MARGIN).max(0);
+        // GTK erwartet, dass Kinder vor der Zuteilung gemessen werden.
+        for child in [
+            imp.display.upcast_ref::<Widget>(),
+            imp.stack.upcast_ref::<Widget>(),
+        ] {
+            let _ = child.measure(Orientation::Horizontal, -1);
+            let _ = child.measure(Orientation::Vertical, w);
         }
-        self.imp().part_heights.set(heights);
-        let obj = self.clone();
-        // Nicht während der Größenzuteilung ändern, sondern gleich danach.
-        glib::idle_add_local_once(move || {
-            let (ctrl_h, func_h, num_h) = obj.imp().part_heights.get();
-            if let Some((ctrl, fgrid, ngrid)) = obj.imp().sized_parts.borrow().as_ref() {
-                ctrl.set_size_request(-1, ctrl_h);
-                fgrid.set_size_request(-1, func_h);
-                ngrid.set_size_request(-1, num_h);
-            }
-        });
+        if let Some(ctrl) = imp.ctrl.borrow().as_ref() {
+            let _ = ctrl.measure(Orientation::Horizontal, -1);
+            let _ = ctrl.measure(Orientation::Vertical, w);
+        }
+        let mut y = MARGIN;
+        imp.display
+            .size_allocate(&gtk4::Allocation::new(MARGIN, y, w, p.display), -1);
+        y += p.display + GAP;
+        if let Some(ctrl) = imp.ctrl.borrow().as_ref() {
+            ctrl.size_allocate(&gtk4::Allocation::new(MARGIN, y, w, p.ctrl), -1);
+        }
+        y += p.ctrl + GAP;
+        let keys_h = (height - MARGIN - y).max(p.keys.min(height));
+        imp.stack
+            .size_allocate(&gtk4::Allocation::new(MARGIN, y, w, keys_h), -1);
     }
 
     fn build(&self) {
@@ -765,17 +794,9 @@ impl RnCalculator {
         self.set_focusable(true);
         self.add_css_class("calculator");
 
-        let outer = gtk4::Box::new(Orientation::Vertical, 6);
-        outer.set_margin_start(8);
-        outer.set_margin_end(8);
-        outer.set_margin_top(8);
-        outer.set_margin_bottom(8);
-        outer.set_parent(self);
-
         // Anzeige
         imp.display.add_css_class("calc-display");
-        imp.display.set_vexpand(true);
-        outer.append(&imp.display);
+        imp.display.set_parent(self);
 
         // Steuerfeld: links SHIFT und ALPHA, in der Mitte das Steuerkreuz, rechts Modus, Verlauf
         // und Kopieren. Das Raster hat sechs gleich hohe Zeilen, damit die Tasten links (je drei
@@ -873,20 +894,23 @@ impl RnCalculator {
             move |_| calc.copy_result()
         ));
         ctrl.attach(&copy, 5, 4, 2, 2);
-        outer.append(&ctrl);
+        ctrl.set_parent(self);
 
-        // Tasten. Ihre Höhe folgt der Breite (siehe `fit_keys`), damit sie nicht in die Länge
-        // gezogen werden; den übrigen Platz bekommt die Anzeige.
-        let keys = gtk4::Box::new(Orientation::Vertical, 6);
-        keys.set_valign(Align::End);
+        // Tasten. Ein Raster mit gleich hohen Zeilen, in dem die Funktionstasten und die
+        // Zifferntasten so viele Zeilen überspannen, dass ihre Höhen im festen Verhältnis stehen.
+        let keys = gtk4::Grid::new();
+        keys.set_row_homogeneous(true);
         let fgrid = gtk4::Grid::new();
         fgrid.add_css_class("calc-grid");
         fgrid.set_row_homogeneous(true);
         fgrid.set_column_homogeneous(true);
+        fgrid.set_hexpand(true);
+        fgrid.set_margin_bottom(6);
         let ngrid = gtk4::Grid::new();
         ngrid.add_css_class("calc-grid");
         ngrid.set_row_homogeneous(true);
         ngrid.set_column_homogeneous(true);
+        ngrid.set_hexpand(true);
         let mut buttons = Vec::new();
         for (n, def) in FUNC_KEYS.iter().enumerate() {
             let b = key_button(def);
@@ -907,9 +931,9 @@ impl RnCalculator {
             ));
         }
         *imp.key_buttons.borrow_mut() = buttons;
-        keys.append(&fgrid);
-        keys.append(&ngrid);
-        *imp.sized_parts.borrow_mut() = Some((ctrl, fgrid, ngrid));
+        keys.attach(&fgrid, 0, 0, 1, 4 * FUNC_ROW_SPAN);
+        keys.attach(&ngrid, 0, 4 * FUNC_ROW_SPAN, 1, 4 * NUM_ROW_SPAN);
+        *imp.ctrl.borrow_mut() = Some(ctrl);
 
         // Verlauf
         let hist_scroller = ScrolledWindow::new();
@@ -944,7 +968,7 @@ impl RnCalculator {
         imp.stack.set_transition_duration(120);
         imp.stack.add_named(&keys, Some("keys"));
         imp.stack.add_named(&hist_box, Some("history"));
-        outer.append(&imp.stack);
+        imp.stack.set_parent(self);
 
         imp.history_button.connect_toggled(clone!(
             #[weak(rename_to = calc)]
@@ -1396,32 +1420,38 @@ impl RnCalculator {
 mod tests {
     use super::*;
 
-    #[test]
-    fn keys_keep_their_shape_when_there_is_room() {
-        // Breite Seitenleiste in einem hohen Fenster: wie im Bericht, 560 x 1700.
-        let (ctrl, func, num) = key_heights(560, 1700);
-        let func_row = (func as f64 - 15.0) / 4.0;
-        let num_row = (num as f64 - 15.0) / 4.0;
-        let func_col = (560.0 - 16.0 - 25.0) / 6.0;
-        let num_col = (560.0 - 16.0 - 20.0) / 5.0;
-        assert!((func_row / func_col - FUNC_KEY_RATIO).abs() < 0.02);
-        assert!((num_row / num_col - NUM_KEY_RATIO).abs() < 0.02);
-        // Das Steuerfeld ist höher als eine einzelne Tastenreihe.
-        assert!(ctrl as f64 > 1.5 * func_row);
+    fn total(p: PartHeights) -> i32 {
+        p.display + p.ctrl + p.keys + 2 * GAP + 2 * MARGIN
     }
 
     #[test]
-    fn keys_shrink_to_fit_a_short_window() {
-        let (ctrl, func, num) = key_heights(560, 700);
-        let used = ctrl + func + num + 12 + 6 + DISPLAY_MIN_HEIGHT as i32;
-        assert!(used <= 700 - 16 + 2, "used {used}");
+    fn parts_fill_the_height_without_gap() {
+        for (w, h) in [(390, 1150), (390, 800), (560, 1000), (300, 700)] {
+            let p = part_heights(w, h);
+            assert!((total(p) - h).abs() <= 2, "{w}x{h}: {p:?}");
+        }
     }
 
     #[test]
-    fn narrow_sidebar_keeps_a_minimum_size() {
-        let (ctrl, func, num) = key_heights(200, 300);
-        assert!(ctrl >= 110);
-        assert!(func >= 4 * 30);
-        assert!(num >= 4 * 34);
+    fn display_stays_moderate() {
+        let p = part_heights(390, 1150);
+        assert!(p.display <= 1150 * 3 / 10, "{p:?}");
+        assert!(p.display >= 110, "{p:?}");
+    }
+
+    #[test]
+    fn number_keys_do_not_get_much_taller_than_wide() {
+        let p = part_heights(390, 2000);
+        let unit = p.ctrl as f64 / CTRL_UNITS;
+        let num_row = unit * NUM_ROW_UNITS;
+        let num_col = (390.0 - 16.0 - 20.0) / 5.0;
+        assert!(num_row <= num_col * NUM_KEY_MAX_RATIO + 1.0, "{p:?}");
+    }
+
+    #[test]
+    fn control_area_is_taller_than_a_key_row() {
+        let p = part_heights(390, 1150);
+        let unit = p.ctrl as f64 / CTRL_UNITS;
+        assert!(p.ctrl as f64 > 2.0 * unit * NUM_ROW_UNITS, "{p:?}");
     }
 }
