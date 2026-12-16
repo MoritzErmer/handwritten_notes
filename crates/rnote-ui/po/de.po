@@ -3482,6 +3482,12 @@ msgstr "Sekundäre Stifttaste"
 msgid "Pen button {} (not supported)"
 msgstr "Stifttaste {} (nicht unterstützt)"
 
+msgid "Snap to Grid"
+msgstr "Auf Kästchen einrasten"
+
+msgid "Snap moved and inserted elements to the background grid"
+msgstr "Verschobene und eingefügte Elemente rasten an den Kästchen des Hintergrunds ein"
+
 msgid "Graphics Renderer"
 msgstr "Grafik-Renderer"
 
