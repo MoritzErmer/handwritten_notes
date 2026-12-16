@@ -88,11 +88,40 @@
         <child>
           <object class="AdwToastOverlay" id="toast_overlay">
             <property name="child">
+              <object class="GtkPaned" id="split_paned">
+                <property name="orientation">horizontal</property>
+                <property name="wide-handle">true</property>
+                <property name="shrink-start-child">false</property>
+                <property name="shrink-end-child">false</property>
+                <property name="resize-start-child">true</property>
+                <property name="resize-end-child">true</property>
+                <property name="hexpand">true</property>
+                <property name="vexpand">true</property>
+                <property name="start-child">
+              <object class="GtkBox" id="main_pane">
+                <property name="orientation">vertical</property>
+                <property name="width-request">240</property>
+                <property name="hexpand">true</property>
+                <property name="vexpand">true</property>
+                <child>
+                  <object class="AdwTabBar" id="main_split_tabbar">
+                    <property name="visible">false</property>
+                    <property name="autohide">false</property>
+                    <property name="view">tabview</property>
+                  </object>
+                </child>
+                <child>
               <object class="AdwTabView" id="tabview">
                 <property name="hexpand">true</property>
                 <property name="vexpand">true</property>
                 <property name="menu-model">tab_cx_menu_model</property>
                 <menu id="tab_cx_menu_model">
+                  <section>
+                    <item>
+                      <attribute name="label">Rechts daneben öffnen</attribute>
+                      <attribute name="action">win.active-tab-split</attribute>
+                    </item>
+                  </section>
                   <section>
                     <item>
                       <attribute name="label" translatable="yes">Move _Left</attribute>
@@ -116,6 +145,76 @@
                     </item>
                   </section>
                 </menu>
+              </object>
+                </child>
+              </object>
+                </property>
+                <property name="end-child">
+                  <object class="GtkBox" id="split_pane">
+                    <property name="orientation">vertical</property>
+                    <property name="visible">false</property>
+                    <property name="width-request">240</property>
+                    <property name="hexpand">true</property>
+                    <property name="vexpand">true</property>
+                    <child>
+                      <object class="GtkBox">
+                        <property name="orientation">horizontal</property>
+                        <child>
+                          <object class="AdwTabBar" id="split_tabbar">
+                            <property name="hexpand">true</property>
+                            <property name="autohide">false</property>
+                            <property name="view">split_tabview</property>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkButton" id="split_close_button">
+                            <property name="icon-name">window-close-symbolic</property>
+                            <property name="valign">center</property>
+                            <property name="margin-start">3</property>
+                            <property name="margin-end">6</property>
+                            <property name="tooltip-text">Geteilte Ansicht schließen</property>
+                            <property name="action-name">win.split-view-close</property>
+                            <style>
+                              <class name="flat" />
+                              <class name="circular" />
+                            </style>
+                          </object>
+                        </child>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="AdwTabView" id="split_tabview">
+                        <property name="hexpand">true</property>
+                        <property name="vexpand">true</property>
+                        <property name="menu-model">split_tab_cx_menu_model</property>
+                        <menu id="split_tab_cx_menu_model">
+                          <section>
+                            <item>
+                              <attribute name="label">Zurück in linke Ansicht</attribute>
+                              <attribute name="action">win.active-tab-split</attribute>
+                            </item>
+                          </section>
+                          <section>
+                            <item>
+                              <attribute name="label" translatable="yes">Move _Left</attribute>
+                              <attribute name="action">win.active-tab-move-left</attribute>
+                            </item>
+                            <item>
+                              <attribute name="label" translatable="yes">Move _Right</attribute>
+                              <attribute name="action">win.active-tab-move-right</attribute>
+                            </item>
+                          </section>
+                          <section>
+                            <item>
+                              <attribute name="label" translatable="yes">_Close</attribute>
+                              <attribute name="action">win.active-tab-close</attribute>
+                            </item>
+                          </section>
+                        </menu>
+                      </object>
+                    </child>
+                  </object>
+                </property>
               </object>
             </property>
           </object>

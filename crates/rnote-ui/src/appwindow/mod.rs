@@ -289,6 +289,18 @@ impl RnAppWindow {
         self.imp().overlays.get()
     }
 
+    pub(crate) fn tabbar(&self) -> adw::TabBar {
+        self.imp().tabbar.get()
+    }
+
+    /// Select the given page in the pane that holds it and give that pane the focus.
+    pub(crate) fn select_tab_page(&self, page: &adw::TabPage) {
+        let overlays = self.overlays();
+        let tabview = overlays.tabview_of_page(page);
+        tabview.set_selected_page(page);
+        overlays.set_split_active(tabview == overlays.split_tabview(), self);
+    }
+
     /// Must be called after application is associated with the window else the init will panic
     pub(crate) fn init(&self, add_initial_tab: bool) {
         let imp = self.imp();
@@ -548,7 +560,7 @@ impl RnAppWindow {
 
     /// Get the active (selected) tab page.
     pub(crate) fn active_tab_page(&self) -> Option<adw::TabPage> {
-        self.imp().overlays.tabview().selected_page()
+        self.imp().overlays.active_tabview().selected_page()
     }
 
     pub(crate) fn transfer_page(
@@ -559,35 +571,22 @@ impl RnAppWindow {
     ) {
         self.imp()
             .overlays
-            .tabview()
+            .tabview_of_page(page)
             .transfer_page(page, other_view, position);
     }
 
     pub(crate) fn n_tabs_open(&self) -> usize {
-        self.imp().overlays.tabview().pages().n_items() as usize
+        self.imp().overlays.all_pages().len()
     }
 
     /// Returns a vector of all tabs of the current windows
     pub(crate) fn get_all_tabs(&self) -> Vec<RnCanvasWrapper> {
-        let n_tabs = self.n_tabs_open();
-        let mut tabs = Vec::with_capacity(n_tabs);
-
-        for i in 0..n_tabs {
-            let wrapper = self
-                .imp()
-                .overlays
-                .tabview()
-                .pages()
-                .item(i as u32)
-                .unwrap()
-                .downcast::<adw::TabPage>()
-                .unwrap()
-                .child()
-                .downcast::<crate::RnCanvasWrapper>()
-                .unwrap();
-            tabs.push(wrapper);
-        }
-        tabs
+        self.imp()
+            .overlays
+            .all_pages()
+            .into_iter()
+            .map(|page| page.child().downcast::<crate::RnCanvasWrapper>().unwrap())
+            .collect()
     }
 
     /// Get the active (selected) tab page child.
@@ -623,31 +622,22 @@ impl RnAppWindow {
     pub(crate) fn append_wrapper_new_tab(&self, wrapper: &RnCanvasWrapper) -> adw::TabPage {
         // The tab page connections are handled in page_attached,
         // which is emitted when the page is added to the tabview.
-        let page = self.overlays().tabview().append(wrapper);
-        self.overlays().tabview().set_selected_page(&page);
+        let tabview = self.overlays().active_tabview();
+        let page = tabview.append(wrapper);
+        tabview.set_selected_page(&page);
         page
     }
 
     pub(crate) fn tabs_snapshot(&self) -> Vec<adw::TabPage> {
-        self.overlays()
-            .tabview()
-            .pages()
-            .snapshot()
-            .into_iter()
-            .map(|o| o.downcast::<adw::TabPage>().unwrap())
-            .collect()
+        self.overlays().all_pages()
     }
 
     pub(crate) fn tabs_any_unsaved_changes(&self) -> bool {
         self.overlays()
-            .tabview()
-            .pages()
-            .snapshot()
+            .all_pages()
             .iter()
             .map(|o| {
-                o.downcast_ref::<adw::TabPage>()
-                    .unwrap()
-                    .child()
+                o.child()
                     .downcast_ref::<RnCanvasWrapper>()
                     .unwrap()
                     .canvas()
@@ -657,14 +647,10 @@ impl RnAppWindow {
 
     pub(crate) fn tabs_any_saves_in_progress(&self) -> bool {
         self.overlays()
-            .tabview()
-            .pages()
-            .snapshot()
+            .all_pages()
             .iter()
             .map(|o| {
-                o.downcast_ref::<adw::TabPage>()
-                    .unwrap()
-                    .child()
+                o.child()
                     .downcast_ref::<RnCanvasWrapper>()
                     .unwrap()
                     .canvas()
@@ -677,12 +663,9 @@ impl RnAppWindow {
         input_file_path: impl AsRef<Path>,
     ) -> Option<adw::TabPage> {
         self.overlays()
-            .tabview()
-            .pages()
-            .snapshot()
+            .all_pages()
             .into_iter()
-            .filter_map(|o| {
-                let tab_page = o.downcast::<adw::TabPage>().unwrap();
+            .filter_map(|tab_page| {
                 Some((
                     tab_page.clone(),
                     tab_page
@@ -709,11 +692,8 @@ impl RnAppWindow {
     pub(crate) fn tabs_set_unselected_inactive(&self) {
         for inactive_page in self
             .overlays()
-            .tabview()
-            .pages()
-            .snapshot()
+            .all_pages()
             .into_iter()
-            .map(|o| o.downcast::<adw::TabPage>().unwrap())
             .filter(|p| !p.is_selected())
         {
             let canvas = inactive_page
@@ -731,7 +711,9 @@ impl RnAppWindow {
     /// This must then be followed up by close_tab_finish() with confirm = true to close the tab,
     /// or confirm = false to revert.
     pub(crate) fn close_tab_request(&self, tab_page: &adw::TabPage) {
-        self.overlays().tabview().close_page(tab_page);
+        self.overlays()
+            .tabview_of_page(tab_page)
+            .close_page(tab_page);
     }
 
     /// Complete a close_tab_request.
@@ -750,7 +732,7 @@ impl RnAppWindow {
             );
         }
         self.overlays()
-            .tabview()
+            .tabview_of_page(tab_page)
             .close_page_finish(tab_page, confirm);
     }
 
@@ -862,7 +844,7 @@ impl RnAppWindow {
                 self.present();
                 // If the file is already opened in a tab, simply switch to it
                 if let Some(page) = self.tabs_query_file_opened(input_file_path) {
-                    self.overlays().tabview().set_selected_page(&page);
+                    self.select_tab_page(&page);
                     None
                 } else {
                     let (rnote_file_new_tab, wrapper) =

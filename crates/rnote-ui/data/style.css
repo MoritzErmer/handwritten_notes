@@ -512,3 +512,9 @@ calculator .calc-hist-result {
     font-weight: 700;
     color: @accent_color;
 }
+
+/* Split view: two documents side by side, the pane with the focus is outlined */
+.split-pane-active {
+    outline: 2px solid alpha(@accent_color, 0.55);
+    outline-offset: -2px;
+}

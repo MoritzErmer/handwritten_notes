@@ -158,6 +158,10 @@ impl RnAppWindow {
         let action_active_tab_move_window =
             gio::SimpleAction::new("active-tab-move-to-new-window", None);
         self.add_action(&action_active_tab_move_window);
+        let action_active_tab_split = gio::SimpleAction::new("active-tab-split", None);
+        self.add_action(&action_active_tab_split);
+        let action_split_view_close = gio::SimpleAction::new("split-view-close", None);
+        self.add_action(&action_split_view_close);
 
         let color_setters = {
             let p = self.overlays().colorpicker();
@@ -399,7 +403,7 @@ impl RnAppWindow {
                 };
                 appwindow
                     .overlays()
-                    .tabview()
+                    .tabview_of_page(&active_tab_page)
                     .reorder_backward(&active_tab_page);
             }
         ));
@@ -412,7 +416,7 @@ impl RnAppWindow {
                 };
                 appwindow
                     .overlays()
-                    .tabview()
+                    .tabview_of_page(&active_tab_page)
                     .reorder_forward(&active_tab_page);
             }
         ));
@@ -423,7 +427,7 @@ impl RnAppWindow {
                 let Some(active_tab_page) = appwindow.active_tab_page() else {
                     return;
                 };
-                if appwindow.overlays().tabview().n_pages() <= 1 {
+                if appwindow.n_tabs_open() <= 1 {
                     // If there is only one tab left, request to close the entire window.
                     appwindow.close();
                 } else {
@@ -443,6 +447,25 @@ impl RnAppWindow {
                     let tab_view = rnapp.new_appwindow_init_return_tab();
                     appwindow.transfer_page(&active_tab_page, &tab_view, 0);
                 }
+            }
+        ));
+        action_active_tab_split.connect_activate(clone!(
+            #[weak(rename_to=appwindow)]
+            self,
+            move |_, _| {
+                let Some(active_tab_page) = appwindow.active_tab_page() else {
+                    return;
+                };
+                appwindow
+                    .overlays()
+                    .split_toggle_page(&active_tab_page, &appwindow);
+            }
+        ));
+        action_split_view_close.connect_activate(clone!(
+            #[weak(rename_to=appwindow)]
+            self,
+            move |_, _| {
+                appwindow.overlays().split_close(&appwindow);
             }
         ));
 

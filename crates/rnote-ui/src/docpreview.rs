@@ -482,14 +482,11 @@ impl RnDocPreview {
     pub(crate) fn init(&self, appwindow: &RnAppWindow) {
         self.area().imp().appwindow.set(Some(appwindow));
 
-        appwindow
-            .overlays()
-            .tabview()
-            .connect_selected_page_notify(clone!(
-                #[weak(rename_to=preview)]
-                self,
-                move |_| preview.active_canvas_changed()
-            ));
+        appwindow.overlays().connect_active_canvas_changed(clone!(
+            #[weak(rename_to=preview)]
+            self,
+            move |_| preview.active_canvas_changed()
+        ));
         self.active_canvas_changed();
     }
 
