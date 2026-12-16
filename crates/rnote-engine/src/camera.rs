@@ -76,7 +76,7 @@ impl Snapshotable for Camera {
 
 impl Camera {
     pub const ZOOM_MIN: f64 = 0.2;
-    pub const ZOOM_MAX: f64 = 6.0;
+    pub const ZOOM_MAX: f64 = 16.0;
     pub const ZOOM_DEFAULT: f64 = 1.0;
     // The zoom timeout time.
     pub const ZOOM_TIMEOUT: Duration = Duration::from_millis(400);

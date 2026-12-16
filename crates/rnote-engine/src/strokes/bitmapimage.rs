@@ -31,6 +31,14 @@ pub struct BitmapImage {
     pub image: Image,
     #[serde(rename = "rectangle")]
     pub rectangle: Rectangle,
+    /// Whether this image is an imported PDF page. PDF pages get a thin border on the canvas and can be
+    /// rotated and reordered as pages.
+    #[serde(
+        rename = "pdf_page",
+        default,
+        skip_serializing_if = "std::ops::Not::not"
+    )]
+    pub pdf_page: bool,
 }
 
 impl Default for BitmapImage {
@@ -38,6 +46,7 @@ impl Default for BitmapImage {
         Self {
             image: Image::default(),
             rectangle: Rectangle::default(),
+            pdf_page: false,
         }
     }
 }
@@ -123,7 +132,11 @@ impl BitmapImage {
             affine: transform,
         };
 
-        Ok(Self { image, rectangle })
+        Ok(Self {
+            image,
+            rectangle,
+            pdf_page: false,
+        })
     }
 
     pub fn from_pdf_bytes(
@@ -241,7 +254,12 @@ impl BitmapImage {
 
         pngs.into_par_iter()
             .map(|(png_data, pos, size)| {
-                Self::from_image_bytes(&png_data, pos, ImageSizeOption::ImposeSize(size))
+                Self::from_image_bytes(&png_data, pos, ImageSizeOption::ImposeSize(size)).map(
+                    |mut image| {
+                        image.pdf_page = true;
+                        image
+                    },
+                )
             })
             .collect()
     }

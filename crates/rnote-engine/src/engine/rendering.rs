@@ -214,6 +214,8 @@ impl Engine {
             snapshot.pop();
         }
 
+        self.draw_pdf_page_borders_to_gtk_snapshot(snapshot, &non_highlighter_keys);
+
         // pop clip
         snapshot.pop();
 
@@ -357,6 +359,39 @@ impl Engine {
         }
 
         Ok(())
+    }
+
+    /// Draw a fine border around every imported PDF page, so that it is visible where one page ends and the next
+    /// one starts.
+    #[cfg(feature = "ui")]
+    fn draw_pdf_page_borders_to_gtk_snapshot(
+        &self,
+        snapshot: &gtk4::Snapshot,
+        keys: &[crate::store::StrokeKey],
+    ) {
+        use crate::ext::GrapheneRectExt;
+        use gtk4::{gdk, graphene, gsk, prelude::*};
+        use rnote_compose::shapes::Shapeable;
+
+        let format_width = self.document.config.format.width();
+        let border_width = (1.0 / self.camera.total_zoom()) as f32;
+        let color = gdk::RGBA::new(0.45, 0.45, 0.45, 0.7);
+        for &key in keys {
+            let Some(stroke) = self.store.get_stroke_ref(key) else {
+                continue;
+            };
+            if super::pages::page_kind(stroke, format_width).is_none() {
+                continue;
+            }
+            let rounded_rect = gsk::RoundedRect::new(
+                graphene::Rect::from_p2d_aabb(stroke.bounds()),
+                graphene::Size::zero(),
+                graphene::Size::zero(),
+                graphene::Size::zero(),
+                graphene::Size::zero(),
+            );
+            snapshot.append_border(&rounded_rect, &[border_width; 4], &[color; 4]);
+        }
     }
 
     /// Draw the document origin indicator cross.
