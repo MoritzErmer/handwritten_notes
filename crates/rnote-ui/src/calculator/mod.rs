@@ -702,7 +702,7 @@ const FUNC_KEY_RATIO: f64 = 0.62;
 /// Höhe einer Zifferntaste im Verhältnis zu ihrer Breite.
 const NUM_KEY_RATIO: f64 = 0.72;
 /// Höhe des Steuerfelds im Verhältnis zur Breite einer seiner sieben Spalten.
-const CTRL_RATIO: f64 = 2.4;
+const CTRL_RATIO: f64 = 3.0;
 /// So hoch bleibt die Anzeige mindestens.
 const DISPLAY_MIN_HEIGHT: f64 = 110.0;
 
@@ -730,7 +730,7 @@ fn key_heights(width: i32, height: i32) -> (i32, i32, i32) {
         func_row *= scale;
         num_row *= scale;
     }
-    let ctrl = ctrl.max(90.0);
+    let ctrl = ctrl.max(110.0);
     let func_row = func_row.max(30.0);
     let num_row = num_row.max(34.0);
     (
@@ -1420,7 +1420,7 @@ mod tests {
     #[test]
     fn narrow_sidebar_keeps_a_minimum_size() {
         let (ctrl, func, num) = key_heights(200, 300);
-        assert!(ctrl >= 90);
+        assert!(ctrl >= 110);
         assert!(func >= 4 * 30);
         assert!(num >= 4 * 34);
     }
