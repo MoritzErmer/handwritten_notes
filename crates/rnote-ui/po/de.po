@@ -3371,11 +3371,11 @@ msgstr "Handschrift glätten"
 msgid "Evens out the shaking of the hand when the pen is lifted. To straighten slanted lines, select them and use “Straighten Lines” in the selector."
 msgstr "Gleicht das Zittern der Hand aus, sobald der Stift abgesetzt wird. Um schiefe Zeilen zu begradigen, diese auswählen und im Auswahlwerkzeug „Zeilen begradigen“ nutzen."
 
-msgid "Smoothing"
-msgstr "Glättung"
+msgid "Strength"
+msgstr "Stärke"
 
-msgid "0 turns it off, 10 is the strongest"
-msgstr "0 schaltet sie aus, 10 ist am stärksten"
+msgid "From 1 (light) to 10 (strong)"
+msgstr "Von 1 (leicht) bis 10 (stark)"
 
 msgid "Straighten Lines: Rotate Slanted Lines of Handwriting in the Selection to Horizontal"
 msgstr "Zeilen begradigen: Schiefe Zeilen der Handschrift in der Auswahl waagerecht drehen"

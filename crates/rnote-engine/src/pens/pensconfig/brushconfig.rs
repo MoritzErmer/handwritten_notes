@@ -125,6 +125,9 @@ pub struct BrushConfig {
     /// How long the pen must be held still, in milliseconds, before the stroke is turned into a shape.
     #[serde(rename = "shape_recognition_hold_ms")]
     pub shape_recognition_hold_ms: u32,
+    /// Whether finished strokes are smoothed.
+    #[serde(rename = "smoothing_enabled")]
+    pub smoothing_enabled: bool,
     /// How strongly finished strokes are smoothed, from 0 (off) to [Self::SMOOTHING_MAX].
     #[serde(rename = "smoothing")]
     pub smoothing: u32,
@@ -141,6 +144,7 @@ impl Default for BrushConfig {
             highlighter_opacity: Self::HIGHLIGHTER_OPACITY_DEFAULT,
             shape_recognition: true,
             shape_recognition_hold_ms: Self::SHAPE_RECOGNITION_HOLD_MS_DEFAULT,
+            smoothing_enabled: true,
             smoothing: Self::SMOOTHING_DEFAULT,
         }
     }
@@ -161,7 +165,7 @@ impl BrushConfig {
     /// The width of the smoothing kernel in document coordinates for the given zoom, or None if smoothing is off.
     pub(crate) fn smoothing_sigma(&self, total_zoom: f64) -> Option<f64> {
         let level = self.smoothing.min(Self::SMOOTHING_MAX);
-        if level == 0 || total_zoom <= 0.0 {
+        if !self.smoothing_enabled || level == 0 || total_zoom <= 0.0 {
             return None;
         }
         Some(f64::from(level) * Self::SMOOTHING_SIGMA_SURFACE_PER_LEVEL / total_zoom)

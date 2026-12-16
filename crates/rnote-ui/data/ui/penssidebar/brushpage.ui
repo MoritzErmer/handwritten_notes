@@ -177,14 +177,19 @@ Results in the best looking handwriting.</property>
               <property name="title" translatable="yes">Smooth Handwriting</property>
               <property name="description" translatable="yes">Evens out the shaking of the hand when the pen is lifted. To straighten slanted lines, select them and use “Straighten Lines” in the selector.</property>
               <child>
+                <object class="AdwSwitchRow" id="smoothing_enabled_row">
+                  <property name="title" translatable="yes">Enabled</property>
+                </object>
+              </child>
+              <child>
                 <object class="AdwSpinRow" id="smoothing_row">
-                  <property name="title" translatable="yes">Smoothing</property>
-                  <property name="subtitle" translatable="yes">0 turns it off, 10 is the strongest</property>
+                  <property name="title" translatable="yes">Strength</property>
+                  <property name="subtitle" translatable="yes">From 1 (light) to 10 (strong)</property>
                   <property name="numeric">true</property>
                   <property name="digits">0</property>
                   <property name="adjustment">
                     <object class="GtkAdjustment">
-                      <property name="lower">0</property>
+                      <property name="lower">1</property>
                       <property name="upper">10</property>
                       <property name="value">3</property>
                       <property name="step-increment">1</property>
