@@ -1,5 +1,7 @@
 // Imports
-use crate::{RnAppMenu, RnAppWindow, RnCalculator, RnSettingsPanel, RnWorkspaceBrowser};
+use crate::{
+    RnAppMenu, RnAppWindow, RnCalculator, RnDocPreview, RnSettingsPanel, RnWorkspaceBrowser,
+};
 use gtk4::{
     Button, CompositeTemplate, GestureDrag, PackType, Widget, glib, glib::clone, prelude::*,
     subclass::prelude::*,
@@ -35,6 +37,8 @@ mod imp {
         pub(crate) settings_panel: TemplateChild<RnSettingsPanel>,
         #[template_child]
         pub(crate) calculator: TemplateChild<RnCalculator>,
+        #[template_child]
+        pub(crate) doc_preview: TemplateChild<RnDocPreview>,
         #[template_child]
         pub(crate) view_switcher: TemplateChild<adw::InlineViewSwitcher>,
         #[template_child]
@@ -78,7 +82,7 @@ mod imp {
         fn size_allocate(&self, width: i32, height: i32, baseline: i32) {
             self.parent_size_allocate(width, height, baseline);
             // Mit genug Platz stehen die Namen der Seiten neben den Symbolen.
-            let labels = width >= 430;
+            let labels = width >= 540;
             if self.switcher_labels.get() != Some(labels) {
                 self.switcher_labels.set(Some(labels));
                 let switcher = self.view_switcher.get();
@@ -139,6 +143,10 @@ impl RnSidebar {
         self.imp().settings_panel.get()
     }
 
+    pub(crate) fn doc_preview(&self) -> RnDocPreview {
+        self.imp().doc_preview.get()
+    }
+
     pub(crate) fn init(&self, appwindow: &RnAppWindow) {
         let imp = self.imp();
 
@@ -167,6 +175,7 @@ impl RnSidebar {
         imp.appmenu.get().init(appwindow);
         imp.workspacebrowser.get().init(appwindow);
         imp.settings_panel.get().init(appwindow);
+        imp.doc_preview.get().init(appwindow);
 
         imp.left_close_button.connect_clicked(clone!(
             #[weak]
