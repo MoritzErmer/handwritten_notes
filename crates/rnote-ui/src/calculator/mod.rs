@@ -586,6 +586,10 @@ mod imp {
         pub(super) key_buttons: RefCell<Vec<(Button, &'static KeyDef)>>,
         pub(super) settings: RefCell<Option<gio::Settings>>,
         pub(super) size_class: Cell<u8>,
+        /// Steuerfeld, Funktionstasten und Zifferntasten, deren Höhe `fit_keys` setzt.
+        pub(super) sized_parts: RefCell<Option<(gtk4::Grid, gtk4::Grid, gtk4::Grid)>>,
+        /// Zuletzt gesetzte Höhen dieser drei Teile.
+        pub(super) part_heights: Cell<(i32, i32, i32)>,
         pub(super) updating: Cell<bool>,
     }
 
@@ -617,6 +621,7 @@ mod imp {
     impl WidgetImpl for RnCalculator {
         fn size_allocate(&self, width: i32, height: i32, baseline: i32) {
             self.parent_size_allocate(width, height, baseline);
+            self.obj().fit_keys(width, height);
             // Schrift und Abstände der Tasten wachsen mit der Breite der Seitenleiste.
             let class = match width {
                 ..=320 => 0,
@@ -692,7 +697,69 @@ fn key_button(def: &'static KeyDef) -> Button {
     b
 }
 
+/// Höhe einer Funktionstaste im Verhältnis zu ihrer Breite.
+const FUNC_KEY_RATIO: f64 = 0.62;
+/// Höhe einer Zifferntaste im Verhältnis zu ihrer Breite.
+const NUM_KEY_RATIO: f64 = 0.72;
+/// Höhe des Steuerfelds im Verhältnis zur Breite einer seiner sieben Spalten.
+const CTRL_RATIO: f64 = 3.0;
+/// So hoch bleibt die Anzeige mindestens.
+const DISPLAY_MIN_HEIGHT: f64 = 110.0;
+
+/// Berechnet die Höhen von Steuerfeld, Funktionstasten und Zifferntasten für die gegebene
+/// Größe des Rechners. Die Tasten bekommen ein festes Seitenverhältnis; passt das nicht in die
+/// Höhe, werden alle gleichmäßig gestaucht.
+fn key_heights(width: i32, height: i32) -> (i32, i32, i32) {
+    const MARGIN: f64 = 16.0;
+    const GRID_SPACING: f64 = 5.0;
+    const CTRL_SPACING: f64 = 4.0;
+    let w = (width as f64 - MARGIN).max(0.0);
+    let h = (height as f64 - MARGIN).max(0.0);
+    let func_col = (w - 5.0 * GRID_SPACING) / 6.0;
+    let num_col = (w - 4.0 * GRID_SPACING) / 5.0;
+    let ctrl_col = (w - 6.0 * CTRL_SPACING) / 7.0;
+    let mut ctrl = ctrl_col * CTRL_RATIO;
+    let mut func_row = func_col * FUNC_KEY_RATIO;
+    let mut num_row = num_col * NUM_KEY_RATIO;
+    // Abstände: zwei im äußeren Kasten, einer zwischen den Rastern, je drei in den Rastern.
+    let fixed = 2.0 * 6.0 + 6.0 + 6.0 * GRID_SPACING + DISPLAY_MIN_HEIGHT;
+    let wanted = ctrl + 4.0 * func_row + 4.0 * num_row;
+    if wanted > 0.0 && wanted + fixed > h {
+        let scale = ((h - fixed) / wanted).clamp(0.0, 1.0);
+        ctrl *= scale;
+        func_row *= scale;
+        num_row *= scale;
+    }
+    let ctrl = ctrl.max(110.0);
+    let func_row = func_row.max(30.0);
+    let num_row = num_row.max(34.0);
+    (
+        ctrl.round() as i32,
+        (4.0 * func_row + 3.0 * GRID_SPACING).round() as i32,
+        (4.0 * num_row + 3.0 * GRID_SPACING).round() as i32,
+    )
+}
+
 impl RnCalculator {
+    /// Setzt die Höhen der Tasten passend zur aktuellen Größe.
+    fn fit_keys(&self, width: i32, height: i32) {
+        let heights = key_heights(width, height);
+        if heights == self.imp().part_heights.get() {
+            return;
+        }
+        self.imp().part_heights.set(heights);
+        let obj = self.clone();
+        // Nicht während der Größenzuteilung ändern, sondern gleich danach.
+        glib::idle_add_local_once(move || {
+            let (ctrl_h, func_h, num_h) = obj.imp().part_heights.get();
+            if let Some((ctrl, fgrid, ngrid)) = obj.imp().sized_parts.borrow().as_ref() {
+                ctrl.set_size_request(-1, ctrl_h);
+                fgrid.set_size_request(-1, func_h);
+                ngrid.set_size_request(-1, num_h);
+            }
+        });
+    }
+
     fn build(&self) {
         let imp = self.imp();
         self.set_focusable(true);
@@ -707,11 +774,18 @@ impl RnCalculator {
 
         // Anzeige
         imp.display.add_css_class("calc-display");
+        imp.display.set_vexpand(true);
         outer.append(&imp.display);
 
-        // Steuerzeile: SHIFT, ALPHA, Pfeile, Modus, Verlauf, Kopieren
-        let ctrl = gtk4::Box::new(Orientation::Horizontal, 3);
+        // Steuerfeld: links SHIFT und ALPHA, in der Mitte das Steuerkreuz, rechts Modus, Verlauf
+        // und Kopieren. Das Raster hat sechs gleich hohe Zeilen, damit die Tasten links (je drei
+        // Zeilen), die Pfeile (je zwei) und die Knöpfe rechts (je zwei) sauber aneinanderstoßen.
+        let ctrl = gtk4::Grid::new();
         ctrl.add_css_class("calc-ctrl");
+        ctrl.set_row_homogeneous(true);
+        ctrl.set_column_homogeneous(true);
+        ctrl.set_row_spacing(4);
+        ctrl.set_column_spacing(4);
         imp.shift_button.set_label("SHIFT");
         imp.shift_button.add_css_class("calc-shift");
         imp.shift_button
@@ -721,81 +795,98 @@ impl RnCalculator {
         imp.alpha_button
             .set_tooltip_text(Some(&gettext("Variables (pink)")));
         for b in [&imp.shift_button, &imp.alpha_button] {
-            b.set_hexpand(true);
             b.set_focus_on_click(false);
-            ctrl.append(b);
         }
-        let arrows = gtk4::Box::new(Orientation::Horizontal, 0);
-        arrows.add_css_class("linked");
-        arrows.set_hexpand(true);
-        arrows.set_homogeneous(true);
-        for (icon, f, tip) in [
-            ("go-previous-symbolic", Func::Left, gettext("Left")),
+        ctrl.attach(&imp.shift_button, 0, 0, 2, 3);
+        ctrl.attach(&imp.alpha_button, 0, 3, 2, 3);
+
+        // Steuerkreuz
+        for (icon, f, tip, class, col, row) in [
             (
                 "go-up-symbolic",
                 Func::Up,
                 gettext("Up: numerator or previous calculation"),
+                "calc-dpad-up",
+                3,
+                0,
+            ),
+            (
+                "go-previous-symbolic",
+                Func::Left,
+                gettext("Left"),
+                "calc-dpad-left",
+                2,
+                2,
+            ),
+            (
+                "go-next-symbolic",
+                Func::Right,
+                gettext("Right"),
+                "calc-dpad-right",
+                4,
+                2,
             ),
             (
                 "go-down-symbolic",
                 Func::Down,
                 gettext("Down: denominator or next calculation"),
+                "calc-dpad-down",
+                3,
+                4,
             ),
-            ("go-next-symbolic", Func::Right, gettext("Right")),
         ] {
             let b = Button::from_icon_name(icon);
             b.set_tooltip_text(Some(&tip));
             b.set_focus_on_click(false);
-            b.add_css_class("calc-arrow");
+            b.add_css_class("calc-dpad");
+            b.add_css_class(class);
             b.connect_clicked(clone!(
                 #[weak(rename_to = calc)]
                 self,
                 move |_| calc.do_action(Action::Fn(f))
             ));
-            arrows.append(&b);
+            ctrl.attach(&b, col, row, 1, 2);
         }
-        ctrl.append(&arrows);
+        let dpad_center = gtk4::Box::new(Orientation::Horizontal, 0);
+        dpad_center.add_css_class("calc-dpad-center");
+        ctrl.attach(&dpad_center, 3, 2, 1, 2);
 
         let mode_button = gtk4::MenuButton::new();
         mode_button.set_icon_name("settings-symbolic");
         mode_button.set_tooltip_text(Some(&gettext("Calculator Mode")));
         mode_button.set_popover(Some(&self.build_mode_popover()));
-        mode_button.set_hexpand(true);
-        ctrl.append(&mode_button);
+        ctrl.attach(&mode_button, 5, 0, 2, 2);
 
         imp.history_button
             .set_icon_name("document-open-recent-symbolic");
         imp.history_button
             .set_tooltip_text(Some(&gettext("History")));
         imp.history_button.set_focus_on_click(false);
-        imp.history_button.set_hexpand(true);
-        ctrl.append(&imp.history_button);
+        ctrl.attach(&imp.history_button, 5, 2, 2, 2);
 
         let copy = Button::from_icon_name("clipboard-copy-symbolic");
         copy.set_tooltip_text(Some(&gettext("Copy result")));
         copy.set_focus_on_click(false);
-        copy.set_hexpand(true);
         copy.connect_clicked(clone!(
             #[weak(rename_to = calc)]
             self,
             move |_| calc.copy_result()
         ));
-        ctrl.append(&copy);
+        ctrl.attach(&copy, 5, 4, 2, 2);
         outer.append(&ctrl);
 
-        // Tasten
+        // Tasten. Ihre Höhe folgt der Breite (siehe `fit_keys`), damit sie nicht in die Länge
+        // gezogen werden; den übrigen Platz bekommt die Anzeige.
         let keys = gtk4::Box::new(Orientation::Vertical, 6);
-        keys.set_vexpand(true);
+        keys.set_valign(Align::End);
         let fgrid = gtk4::Grid::new();
         fgrid.add_css_class("calc-grid");
         fgrid.set_row_homogeneous(true);
         fgrid.set_column_homogeneous(true);
-        fgrid.set_vexpand(true);
         let ngrid = gtk4::Grid::new();
         ngrid.add_css_class("calc-grid");
         ngrid.set_row_homogeneous(true);
         ngrid.set_column_homogeneous(true);
-        ngrid.set_vexpand(true);
         let mut buttons = Vec::new();
         for (n, def) in FUNC_KEYS.iter().enumerate() {
             let b = key_button(def);
@@ -818,6 +909,7 @@ impl RnCalculator {
         *imp.key_buttons.borrow_mut() = buttons;
         keys.append(&fgrid);
         keys.append(&ngrid);
+        *imp.sized_parts.borrow_mut() = Some((ctrl, fgrid, ngrid));
 
         // Verlauf
         let hist_scroller = ScrolledWindow::new();
@@ -852,7 +944,6 @@ impl RnCalculator {
         imp.stack.set_transition_duration(120);
         imp.stack.add_named(&keys, Some("keys"));
         imp.stack.add_named(&hist_box, Some("history"));
-        imp.stack.set_vexpand(true);
         outer.append(&imp.stack);
 
         imp.history_button.connect_toggled(clone!(
@@ -1298,5 +1389,39 @@ impl RnCalculator {
             }
             None => glib::Propagation::Proceed,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keys_keep_their_shape_when_there_is_room() {
+        // Breite Seitenleiste in einem hohen Fenster: wie im Bericht, 560 x 1700.
+        let (ctrl, func, num) = key_heights(560, 1700);
+        let func_row = (func as f64 - 15.0) / 4.0;
+        let num_row = (num as f64 - 15.0) / 4.0;
+        let func_col = (560.0 - 16.0 - 25.0) / 6.0;
+        let num_col = (560.0 - 16.0 - 20.0) / 5.0;
+        assert!((func_row / func_col - FUNC_KEY_RATIO).abs() < 0.02);
+        assert!((num_row / num_col - NUM_KEY_RATIO).abs() < 0.02);
+        // Das Steuerfeld ist höher als eine einzelne Tastenreihe.
+        assert!(ctrl as f64 > 1.5 * func_row);
+    }
+
+    #[test]
+    fn keys_shrink_to_fit_a_short_window() {
+        let (ctrl, func, num) = key_heights(560, 700);
+        let used = ctrl + func + num + 12 + 6 + DISPLAY_MIN_HEIGHT as i32;
+        assert!(used <= 700 - 16 + 2, "used {used}");
+    }
+
+    #[test]
+    fn narrow_sidebar_keeps_a_minimum_size() {
+        let (ctrl, func, num) = key_heights(200, 300);
+        assert!(ctrl >= 110);
+        assert!(func >= 4 * 30);
+        assert!(num >= 4 * 34);
     }
 }

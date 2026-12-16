@@ -332,18 +332,51 @@ calculator .calc-display:focus-visible {
     box-shadow: inset 0 0 0 2px alpha(@accent_bg_color, 0.6);
 }
 
-calculator .calc-ctrl > button,
-calculator .calc-ctrl > togglebutton,
-calculator .calc-ctrl > menubutton > button,
-calculator .calc-ctrl > box > button {
-    min-height: 34px;
-    min-width: 24px;
+calculator .calc-ctrl button {
+    min-height: 0;
+    min-width: 0;
     padding: 0 2px;
+    border-radius: 10px;
+}
+
+calculator .calc-ctrl .calc-dpad {
+    background-color: alpha(currentColor, 0.11);
+    -gtk-icon-size: 20px;
+}
+
+calculator .calc-ctrl .calc-dpad:hover {
+    background-color: alpha(currentColor, 0.16);
+}
+
+calculator .calc-ctrl .calc-dpad:active {
+    background-color: alpha(currentColor, 0.24);
+}
+
+calculator .calc-ctrl .calc-dpad-up {
+    border-radius: 14px 14px 4px 4px;
+}
+
+calculator .calc-ctrl .calc-dpad-down {
+    border-radius: 4px 4px 14px 14px;
+}
+
+calculator .calc-ctrl .calc-dpad-left {
+    border-radius: 14px 4px 4px 14px;
+}
+
+calculator .calc-ctrl .calc-dpad-right {
+    border-radius: 4px 14px 14px 4px;
+}
+
+calculator .calc-dpad-center {
+    border-radius: 999px;
+    background-color: alpha(currentColor, 0.05);
+    margin: 4px;
 }
 
 calculator .calc-shift,
 calculator .calc-alpha {
-    font-size: 0.82em;
+    font-size: 0.95em;
     font-weight: 700;
 }
 
@@ -363,7 +396,7 @@ calculator .calc-grid {
 
 calculator .calc-key {
     padding: 2px 3px;
-    min-height: 38px;
+    min-height: 0;
     border-radius: 10px;
     font-feature-settings: "tnum";
 }
@@ -437,7 +470,6 @@ calculator .calc-key.dim {
 }
 
 calculator.calc-xs .calc-key {
-    min-height: 34px;
     padding: 1px;
 }
 
