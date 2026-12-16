@@ -12,6 +12,7 @@ use rnote_compose::ext::{AabbExt, DAffine2Ext, Vector2Ext};
 use rnote_compose::shapes::Shapeable;
 use rnote_compose::{Color, color};
 use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
 use std::ops::Range;
 use tracing::error;
 use unicode_segmentation::{GraphemeCursor, UnicodeSegmentation};
@@ -197,6 +198,9 @@ pub struct TextStyle {
     max_width: Option<f64>,
     #[serde(rename = "alignment")]
     pub alignment: TextAlignment,
+    /// Whether the text is markdown source that gets rendered when it is not being edited.
+    #[serde(rename = "markdown", default)]
+    pub markdown: bool,
 
     #[serde(rename = "ranged_text_attributes")]
     pub ranged_text_attributes: Vec<RangedTextAttribute>,
@@ -212,6 +216,7 @@ impl Default for TextStyle {
             color: Self::FONT_COLOR_DEFAULT,
             max_width: None,
             alignment: TextAlignment::Start,
+            markdown: false,
             ranged_text_attributes: vec![],
         }
     }
@@ -445,6 +450,11 @@ pub struct TextStroke {
     pub affine: DAffine2,
     #[serde(rename = "text_style")]
     pub text_style: TextStyle,
+    /// Whether the text is currently edited with the typewriter.
+    ///
+    /// Markdown text strokes show their source while being edited and the rendered text otherwise.
+    #[serde(skip)]
+    pub editing: bool,
 }
 
 impl Default for TextStroke {
@@ -453,6 +463,7 @@ impl Default for TextStroke {
             text: String::default(),
             affine: DAffine2::IDENTITY,
             text_style: TextStyle::default(),
+            editing: false,
         }
     }
 }
@@ -473,9 +484,9 @@ impl Transformable for TextStroke {
 
 impl Shapeable for TextStroke {
     fn bounds(&self) -> Aabb {
-        let untransformed_size = self
-            .text_style
-            .untransformed_size(&mut piet_cairo::CairoText::new(), self.text.clone())
+        let (text, text_style) = self.displayed();
+        let untransformed_size = text_style
+            .untransformed_size(&mut piet_cairo::CairoText::new(), text.into_owned())
             .unwrap_or(Vector2::splat(self.text_style.font_size))
             .maxs(&Vector2::splat(1.));
 
@@ -484,9 +495,10 @@ impl Shapeable for TextStroke {
     }
 
     fn hitboxes(&self) -> Vec<Aabb> {
-        let text_layout = match self
-            .text_style
-            .build_text_layout(&mut piet_cairo::CairoText::new(), self.text.clone())
+        let (text, text_style) = self.displayed();
+        let text_len = text.len();
+        let text_layout = match text_style
+            .build_text_layout(&mut piet_cairo::CairoText::new(), text.into_owned())
         {
             Ok(text_layout) => text_layout,
             Err(e) => {
@@ -496,7 +508,7 @@ impl Shapeable for TextStroke {
         };
 
         let mut hitboxes: Vec<Aabb> = text_layout
-            .rects_for_range(0..self.text.len())
+            .rects_for_range(0..text_len)
             .into_iter()
             .map(|rect| self.affine.transform_aabb(Aabb::from_kurbo_rect(rect)))
             .collect();
@@ -526,10 +538,8 @@ impl Drawable for TextStroke {
     fn draw(&self, cx: &mut impl RenderContext, _image_scale: f64) -> anyhow::Result<()> {
         cx.save().map_err(|e| anyhow::anyhow!("{e:?}"))?;
 
-        if let Ok(text_layout) = self
-            .text_style
-            .build_text_layout(cx.text(), self.text.clone())
-        {
+        let (text, text_style) = self.displayed();
+        if let Ok(text_layout) = text_style.build_text_layout(cx.text(), text.into_owned()) {
             cx.transform(self.affine.to_kurbo());
             cx.draw_text(&text_layout, kurbo::Point::ZERO)
         }
@@ -545,6 +555,24 @@ impl TextStroke {
             text,
             affine: DAffine2::from_translation(upper_left_pos),
             text_style,
+            editing: false,
+        }
+    }
+
+    /// Whether the rendered markdown is shown instead of the source text.
+    pub fn shows_rendered_markdown(&self) -> bool {
+        self.text_style.markdown && !self.editing
+    }
+
+    /// The text and style that is displayed.
+    ///
+    /// For markdown text strokes that are not being edited this is the rendered markdown.
+    pub fn displayed(&self) -> (Cow<'_, str>, Cow<'_, TextStyle>) {
+        if self.shows_rendered_markdown() {
+            let (text, style) = super::markdown::render(&self.text, &self.text_style);
+            (Cow::Owned(text), Cow::Owned(style))
+        } else {
+            (Cow::Borrowed(&self.text), Cow::Borrowed(&self.text_style))
         }
     }
 

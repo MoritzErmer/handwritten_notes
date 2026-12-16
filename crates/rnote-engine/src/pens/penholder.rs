@@ -8,6 +8,8 @@ use crate::DrawableOnDoc;
 use crate::camera::NudgeDirection;
 use crate::engine::{EngineView, EngineViewMut};
 use crate::pens::shortcuts::ShortcutAction;
+use crate::store::StrokeKey;
+use crate::strokes::Stroke;
 use crate::widgetflags::WidgetFlags;
 use futures::channel::oneshot;
 use p2d::bounding_volume::Aabb;
@@ -46,6 +48,9 @@ pub struct PenHolder {
     toggle_pen_style: Option<PenStyle>,
     #[serde(skip)]
     prev_shortcut_key: Option<ShortcutKey>,
+    /// The text stroke that is currently marked as being edited (shows markdown source instead of the rendering).
+    #[serde(skip)]
+    markdown_editing_key: Option<StrokeKey>,
 }
 
 impl Default for PenHolder {
@@ -58,6 +63,7 @@ impl Default for PenHolder {
             progress: PenProgress::Idle,
             toggle_pen_style: None,
             prev_shortcut_key: None,
+            markdown_editing_key: None,
         }
     }
 }
@@ -180,6 +186,7 @@ impl PenHolder {
         self.current_pen = new_pen;
         widget_flags |= self.handle_changed_pen_style(engine_view);
         self.progress = PenProgress::Idle;
+        widget_flags |= self.sync_markdown_editing(engine_view);
 
         // Report the current text input state.
         widget_flags.enable_text_input = Some(self.is_handling_text_input());
@@ -217,6 +224,7 @@ impl PenHolder {
             event_result.propagate |= propagate;
             widget_flags |= wf;
         }
+        widget_flags |= self.sync_markdown_editing(engine_view);
 
         // Report the current text input state.
         widget_flags.enable_text_input = Some(self.is_handling_text_input());
@@ -248,6 +256,7 @@ impl PenHolder {
         if let Pen::Typewriter(t) = &mut self.current_pen {
             widget_flags |= t.insert_text(text, preferred_pos, engine_view);
         }
+        widget_flags |= self.sync_markdown_editing(engine_view);
 
         // Report the current text input state.
         widget_flags.enable_text_input = Some(self.is_handling_text_input());
@@ -508,6 +517,47 @@ impl PenHolder {
         widget_flags
     }
 
+    /// Markdown text strokes show their source while the typewriter edits them and the rendering otherwise.
+    ///
+    /// Marks the text stroke that is currently edited by the typewriter accordingly.
+    pub(crate) fn sync_markdown_editing(&mut self, engine_view: &mut EngineViewMut) -> WidgetFlags {
+        let mut widget_flags = WidgetFlags::default();
+        let current = match &self.current_pen {
+            Pen::Typewriter(typewriter) => typewriter.modifying_stroke_key(),
+            _ => None,
+        };
+        if current == self.markdown_editing_key {
+            return widget_flags;
+        }
+        if let Some(prev) = self.markdown_editing_key.take() {
+            widget_flags |= set_text_stroke_editing(prev, false, engine_view);
+        }
+        if let Some(current) = current {
+            widget_flags |= set_text_stroke_editing(current, true, engine_view);
+        }
+        self.markdown_editing_key = current;
+        widget_flags
+    }
+
+    /// Like [Self::sync_markdown_editing], but checks every text stroke.
+    ///
+    /// Needed after the store content got replaced, e.g. by undo / redo.
+    pub(crate) fn resync_markdown_editing_all(
+        &mut self,
+        engine_view: &mut EngineViewMut,
+    ) -> WidgetFlags {
+        let mut widget_flags = WidgetFlags::default();
+        let current = match &self.current_pen {
+            Pen::Typewriter(typewriter) => typewriter.modifying_stroke_key(),
+            _ => None,
+        };
+        for key in engine_view.store.stroke_keys_unordered() {
+            widget_flags |= set_text_stroke_editing(key, Some(key) == current, engine_view);
+        }
+        self.markdown_editing_key = current;
+        widget_flags
+    }
+
     fn handle_changed_pen_style(&mut self, engine_view: &mut EngineViewMut) -> WidgetFlags {
         let mut widget_flags = WidgetFlags::default();
         let current_style = self
@@ -548,6 +598,39 @@ impl DrawableOnDoc for PenHolder {
         cx.restore().map_err(|e| anyhow::anyhow!("{e:?}"))?;
         Ok(())
     }
+}
+
+fn set_text_stroke_editing(
+    key: StrokeKey,
+    editing: bool,
+    engine_view: &mut EngineViewMut,
+) -> WidgetFlags {
+    let mut widget_flags = WidgetFlags::default();
+    let needs_update = match engine_view.store.get_stroke_ref(key) {
+        Some(Stroke::TextStroke(textstroke)) => textstroke.editing != editing,
+        _ => false,
+    };
+    if !needs_update {
+        return widget_flags;
+    }
+    let mut markdown = false;
+    if let Some(Stroke::TextStroke(textstroke)) = engine_view.store.get_stroke_mut(key) {
+        textstroke.editing = editing;
+        markdown = textstroke.text_style.markdown;
+    }
+    if markdown {
+        engine_view.store.update_geometry_for_stroke(key);
+        engine_view.store.regenerate_rendering_for_stroke(
+            key,
+            engine_view.camera.viewport(),
+            engine_view.camera.image_scale(),
+        );
+        widget_flags |= engine_view
+            .document
+            .resize_autoexpand(engine_view.store, engine_view.camera);
+        widget_flags.redraw = true;
+    }
+    widget_flags
 }
 
 fn new_pen(pen_style: PenStyle) -> Pen {

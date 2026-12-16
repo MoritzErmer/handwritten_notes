@@ -21,6 +21,8 @@ mod imp {
         #[template_child]
         pub(crate) font_size_spinbutton: TemplateChild<SpinButton>,
         #[template_child]
+        pub(crate) markdown_togglebutton: TemplateChild<ToggleButton>,
+        #[template_child]
         pub(crate) emojichooser_menubutton: TemplateChild<MenuButton>,
         #[template_child]
         pub(crate) emojichooser: TemplateChild<EmojiChooser>,
@@ -165,6 +167,30 @@ impl RnTypewriterPage {
                 let widget_flags = canvas
                     .engine_mut()
                     .text_selection_change_style(|style| style.font_size = font_size);
+                appwindow.handle_widget_flags(widget_flags, &canvas);
+            }
+        ));
+
+        // Markdown
+        imp.markdown_togglebutton.connect_toggled(clone!(
+            #[weak]
+            appwindow,
+            move |togglebutton| {
+                let markdown = togglebutton.is_active();
+                {
+                    let mut config = appwindow.engine_config().write();
+                    if config.pens_config.typewriter_config.markdown == markdown {
+                        return;
+                    }
+                    config.pens_config.typewriter_config.markdown = markdown;
+                    config.pens_config.typewriter_config.text_style.markdown = markdown;
+                }
+                let Some(canvas) = appwindow.active_tab_canvas() else {
+                    return;
+                };
+                let widget_flags = canvas
+                    .engine_mut()
+                    .text_selection_change_style(|style| style.markdown = markdown);
                 appwindow.handle_widget_flags(widget_flags, &canvas);
             }
         ));
@@ -326,5 +352,7 @@ impl RnTypewriterPage {
             .set_value(typewriter_config.text_style.font_size);
 
         self.set_alignment(typewriter_config.text_style.alignment);
+        imp.markdown_togglebutton
+            .set_active(typewriter_config.markdown);
     }
 }

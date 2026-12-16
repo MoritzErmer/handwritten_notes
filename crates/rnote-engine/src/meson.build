@@ -68,6 +68,7 @@ rnote_engine_sources = files(
     'strokes/mod.rs',
     'strokes/shapestroke.rs',
     'strokes/stroke.rs',
+    'strokes/markdown.rs',
     'strokes/textstroke.rs',
     'strokes/vectorimage.rs',
     'svg.rs',

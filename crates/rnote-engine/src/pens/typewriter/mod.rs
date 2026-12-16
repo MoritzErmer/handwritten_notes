@@ -339,6 +339,8 @@ impl PenBehaviour for Typewriter {
                     {
                         engine_view.config.pens_config.typewriter_config.text_style =
                             textstroke.text_style.clone();
+                        engine_view.config.pens_config.typewriter_config.markdown =
+                            textstroke.text_style.markdown;
                         engine_view
                             .config
                             .pens_config
@@ -369,6 +371,8 @@ impl PenBehaviour for Typewriter {
                     {
                         engine_view.config.pens_config.typewriter_config.text_style =
                             textstroke.text_style.clone();
+                        engine_view.config.pens_config.typewriter_config.markdown =
+                            textstroke.text_style.markdown;
                         engine_view
                             .config
                             .pens_config
@@ -606,6 +610,14 @@ impl Typewriter {
     }
 
     /// Whether the typewriter handles text input.
+    /// The key of the text stroke that is currently being edited.
+    pub(crate) fn modifying_stroke_key(&self) -> Option<StrokeKey> {
+        match &self.state {
+            TypewriterState::Modifying { stroke_key, .. } => Some(*stroke_key),
+            _ => None,
+        }
+    }
+
     pub fn is_handling_text_input(&self) -> bool {
         !matches!(self.state, TypewriterState::Idle)
     }
@@ -699,6 +711,7 @@ impl Typewriter {
             TypewriterState::Idle => {
                 let text_len = text.len();
                 text_style.ranged_text_attributes.clear();
+                text_style.markdown = engine_view.config.pens_config.typewriter_config.markdown;
                 text_style.set_max_width(Some(text_width));
                 let textstroke = TextStroke::new(text, pos, text_style);
                 let cursor = GraphemeCursor::new(text_len, textstroke.text.len(), true);
@@ -726,6 +739,7 @@ impl Typewriter {
             TypewriterState::Start(pos) => {
                 let text_len = text.len();
                 text_style.ranged_text_attributes.clear();
+                text_style.markdown = engine_view.config.pens_config.typewriter_config.markdown;
                 text_style.set_max_width(Some(text_width));
                 let textstroke = TextStroke::new(text, *pos, text_style);
                 let cursor = GraphemeCursor::new(text_len, textstroke.text.len(), true);

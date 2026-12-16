@@ -71,6 +71,7 @@ piet-cairo = "0.8.0"
 rand = "0.10.3"
 rand_distr = "0.6.0"
 rand_pcg = "0.10.2"
+pulldown-cmark = { version = "0.13", default-features = false }
 rayon = "1.12"
 regex = "1.13"
 rodio = { version = "0.22.2", default-features = false, features = [

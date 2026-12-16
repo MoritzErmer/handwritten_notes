@@ -367,7 +367,11 @@ impl Engine {
 
     /// Undo the latest changes.
     pub fn undo(&mut self, now: Instant) -> WidgetFlags {
-        self.store.undo(now)
+        let mut widget_flags = self.store.undo(now);
+        widget_flags |= self
+            .penholder
+            .resync_markdown_editing_all(&mut engine_view_mut!(self));
+        widget_flags
             | self.doc_resize_autoexpand()
             | self.current_pen_update_state()
             | self.update_rendering_current_viewport()
@@ -375,7 +379,11 @@ impl Engine {
 
     /// Redo the latest changes.
     pub fn redo(&mut self, now: Instant) -> WidgetFlags {
-        self.store.redo(now)
+        let mut widget_flags = self.store.redo(now);
+        widget_flags |= self
+            .penholder
+            .resync_markdown_editing_all(&mut engine_view_mut!(self));
+        widget_flags
             | self.doc_resize_autoexpand()
             | self.current_pen_update_state()
             | self.update_rendering_current_viewport()

@@ -9,6 +9,13 @@ pub struct TypewriterConfig {
     pub text_style: TextStyle,
     #[serde(rename = "text_width")]
     text_width: f64,
+    /// Whether new text fields are written in markdown and rendered like in Obsidian.
+    #[serde(rename = "markdown", default = "default_markdown")]
+    pub markdown: bool,
+}
+
+fn default_markdown() -> bool {
+    true
 }
 
 impl Default for TypewriterConfig {
@@ -16,6 +23,7 @@ impl Default for TypewriterConfig {
         Self {
             text_style: TextStyle::default(),
             text_width: Self::TEXT_WIDTH_DEFAULT,
+            markdown: default_markdown(),
         }
     }
 }
