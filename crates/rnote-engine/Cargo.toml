@@ -39,6 +39,7 @@ rand = { workspace = true }
 rand_distr = { workspace = true }
 rand_pcg = { workspace = true }
 rayon = { workspace = true }
+pulldown-cmark = { workspace = true }
 regex = { workspace = true }
 rodio = { workspace = true, optional = true }
 rough_piet = { workspace = true }

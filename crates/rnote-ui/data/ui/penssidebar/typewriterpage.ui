@@ -38,6 +38,20 @@
       </object>
     </child>
     <child>
+      <object class="GtkToggleButton" id="markdown_togglebutton">
+        <property name="label">M↓</property>
+        <property name="tooltip-text">Markdown: schreiben wie in Obsidian (# Überschrift, **fett**, - Liste, - [ ] Aufgabe). Beim Bearbeiten siehst du den Quelltext, sonst die Darstellung.</property>
+        <style>
+          <class name="flat" />
+        </style>
+      </object>
+    </child>
+    <child>
+      <object class="GtkSeparator">
+        <property name="orientation">vertical</property>
+      </object>
+    </child>
+    <child>
       <object class="GtkMenuButton" id="emojichooser_menubutton">
         <property name="direction">left</property>
         <property name="popover">emojichooser</property>

@@ -547,6 +547,8 @@ impl Typewriter {
                 match keyboard_key {
                     KeyboardKey::Unicode(keychar) => {
                         text_style.ranged_text_attributes.clear();
+                        text_style.markdown =
+                            engine_view.config.pens_config.typewriter_config.markdown;
                         text_style.set_max_width(Some(text_width));
                         let textstroke = TextStroke::new(String::from(keychar), *pos, text_style);
                         let mut cursor = GraphemeCursor::new(0, textstroke.text.len(), true);
@@ -1138,6 +1140,8 @@ impl Typewriter {
                 super::play_sound(None, engine_view.audioplayer);
 
                 text_style.ranged_text_attributes.clear();
+
+                text_style.markdown = engine_view.config.pens_config.typewriter_config.markdown;
                 text_style.set_max_width(Some(text_width));
                 let text_len = text.len();
                 let textstroke = TextStroke::new(text, *pos, text_style);
