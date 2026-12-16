@@ -28,3 +28,27 @@ pub(crate) fn open(filerow: &RnFileRow, appwindow: &RnAppWindow) -> gio::SimpleA
     ));
     action
 }
+
+/// Create a new `open-file-split` action, which opens the file to the right of the current document.
+pub(crate) fn open_split(filerow: &RnFileRow, appwindow: &RnAppWindow) -> gio::SimpleAction {
+    let action = gio::SimpleAction::new("open-file-split", None);
+    action.connect_activate(clone!(
+        #[weak]
+        filerow,
+        #[weak]
+        appwindow,
+        move |_, _| {
+            let Some(current_file) = filerow.current_file() else {
+                return;
+            };
+            glib::spawn_future_local(clone!(
+                #[weak]
+                appwindow,
+                async move {
+                    appwindow.open_file_in_split(current_file).await;
+                }
+            ));
+        }
+    ));
+    action
+}

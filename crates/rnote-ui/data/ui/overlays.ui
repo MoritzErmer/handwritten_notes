@@ -118,12 +118,6 @@
                 <menu id="tab_cx_menu_model">
                   <section>
                     <item>
-                      <attribute name="label">Rechts daneben öffnen</attribute>
-                      <attribute name="action">win.active-tab-split</attribute>
-                    </item>
-                  </section>
-                  <section>
-                    <item>
                       <attribute name="label" translatable="yes">Move _Left</attribute>
                       <attribute name="action">win.active-tab-move-left</attribute>
                     </item>

@@ -39,6 +39,19 @@
         <property name="halign">end</property>
         <property name="hexpand">false</property>
         <child>
+          <object class="GtkButton" id="split_button">
+            <property name="name">split_button</property>
+            <property name="icon_name">split-open-right-symbolic</property>
+            <property name="tooltip-text">Rechts daneben öffnen</property>
+            <property name="action-name">filerow.open-file-split</property>
+            <property name="valign">center</property>
+            <style>
+              <class name="flat" />
+              <class name="circular" />
+            </style>
+          </object>
+        </child>
+        <child>
           <object class="GtkMenuButton" id="menubutton">
             <property name="name">menubutton</property>
             <property name="direction">down</property>
@@ -60,6 +73,10 @@
           <item>
             <attribute name="label" translatable="yes">Open</attribute>
             <attribute name="action">filerow.open-file</attribute>
+          </item>
+          <item>
+            <attribute name="label">Rechts daneben öffnen</attribute>
+            <attribute name="action">filerow.open-file-split</attribute>
           </item>
           <item>
             <attribute name="label" translatable="yes">Open in Default App</attribute>
