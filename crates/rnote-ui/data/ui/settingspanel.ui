@@ -54,6 +54,12 @@
                       </object>
                     </child>
                     <child>
+                      <object class="AdwSwitchRow" id="general_snap_positions_row">
+                        <property name="title" translatable="yes">Snap to Grid</property>
+                        <property name="subtitle" translatable="yes">Snap moved and inserted elements to the background grid</property>
+                      </object>
+                    </child>
+                    <child>
                       <object class="AdwSwitchRow" id="general_show_scrollbars_row">
                         <property name="title" translatable="yes">Show Scrollbars</property>
                         <property name="subtitle" translatable="yes">Set whether the scrollbars on the canvas are shown</property>

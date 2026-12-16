@@ -44,6 +44,8 @@ mod imp {
         #[template_child]
         pub(crate) general_show_scrollbars_row: TemplateChild<adw::SwitchRow>,
         #[template_child]
+        pub(crate) general_snap_positions_row: TemplateChild<adw::SwitchRow>,
+        #[template_child]
         pub(crate) general_optimize_epd_row: TemplateChild<adw::SwitchRow>,
         #[template_child]
         pub(crate) general_inertial_scrolling_row: TemplateChild<adw::SwitchRow>,
@@ -671,6 +673,18 @@ impl RnSettingsPanel {
     fn setup_general(&self, appwindow: &RnAppWindow) {
         self.setup_renderer_row(appwindow);
         let imp = self.imp();
+
+        // snap positions to the grid. The app window holds the state (persisted with the engine config),
+        // so it is the source and the row follows it. Same state as the canvas menu toggle.
+        appwindow
+            .bind_property(
+                "snap-positions",
+                &imp.general_snap_positions_row.get(),
+                "active",
+            )
+            .sync_create()
+            .bidirectional()
+            .build();
 
         // autosave enable row
         imp.general_autosave_row
