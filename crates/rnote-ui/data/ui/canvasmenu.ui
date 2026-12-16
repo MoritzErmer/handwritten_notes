@@ -48,6 +48,10 @@
         </section>
         <section>
           <item>
+            <attribute name="label">Zwei Dateien _nebeneinander</attribute>
+            <attribute name="action">win.active-tab-split</attribute>
+          </item>
+          <item>
             <attribute name="label" translatable="yes">_Return to Origin Page</attribute>
             <attribute name="action">win.return-origin-page</attribute>
           </item>
