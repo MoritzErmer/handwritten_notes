@@ -105,6 +105,22 @@
             </property>
           </object>
         </child>
+
+        <!-- Stamp Page -->
+        <child>
+          <object class="GtkStackPage" id="stamp_stackpage">
+            <property name="name">stamp_page</property>
+            <property name="title" translatable="yes">Stamps</property>
+            <property name="child">
+              <object class="RnStampPage" id="stamp_page">
+                <property name="margin_top">6</property>
+                <property name="margin_bottom">6</property>
+                <property name="margin_start">6</property>
+                <property name="margin_end">6</property>
+              </object>
+            </property>
+          </object>
+        </child>
       </object>
     </child>
   </template>

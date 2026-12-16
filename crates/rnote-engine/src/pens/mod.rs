@@ -10,6 +10,8 @@ pub mod selector;
 pub mod shaper;
 pub(crate) mod shaperecognition;
 pub mod shortcuts;
+pub mod stamp;
+pub mod stampcatalog;
 pub mod tools;
 pub mod typewriter;
 
@@ -23,6 +25,7 @@ pub use pensconfig::PensConfig;
 pub use selector::Selector;
 pub use shaper::Shaper;
 pub use shortcuts::Shortcuts;
+pub use stamp::Stamp;
 pub use tools::Tools;
 pub use typewriter::Typewriter;
 
@@ -46,6 +49,7 @@ pub enum Pen {
     Eraser(Eraser),
     Selector(Selector),
     Tools(Tools),
+    Stamp(Stamp),
 }
 
 impl Default for Pen {
@@ -63,6 +67,7 @@ impl PenBehaviour for Pen {
             Pen::Eraser(eraser) => eraser.init(engine_view),
             Pen::Selector(selector) => selector.init(engine_view),
             Pen::Tools(tools) => tools.init(engine_view),
+            Pen::Stamp(stamp) => stamp.init(engine_view),
         }
     }
 
@@ -74,6 +79,7 @@ impl PenBehaviour for Pen {
             Pen::Eraser(eraser) => eraser.deinit(),
             Pen::Selector(selector) => selector.deinit(),
             Pen::Tools(tools) => tools.deinit(),
+            Pen::Stamp(stamp) => stamp.deinit(),
         }
     }
 
@@ -85,6 +91,7 @@ impl PenBehaviour for Pen {
             Pen::Eraser(eraser) => eraser.style(),
             Pen::Selector(selector) => selector.style(),
             Pen::Tools(tools) => tools.style(),
+            Pen::Stamp(stamp) => stamp.style(),
         }
     }
 
@@ -96,6 +103,7 @@ impl PenBehaviour for Pen {
             Pen::Eraser(eraser) => eraser.update_state(engine_view),
             Pen::Selector(selector) => selector.update_state(engine_view),
             Pen::Tools(tools) => tools.update_state(engine_view),
+            Pen::Stamp(stamp) => stamp.update_state(engine_view),
         }
     }
 
@@ -112,6 +120,7 @@ impl PenBehaviour for Pen {
             Pen::Eraser(eraser) => eraser.handle_event(event, now, engine_view),
             Pen::Selector(selector) => selector.handle_event(event, now, engine_view),
             Pen::Tools(tools) => tools.handle_event(event, now, engine_view),
+            Pen::Stamp(stamp) => stamp.handle_event(event, now, engine_view),
         }
     }
 
@@ -123,6 +132,7 @@ impl PenBehaviour for Pen {
             Pen::Eraser(eraser) => eraser.handle_animation_frame(engine_view),
             Pen::Selector(selector) => selector.handle_animation_frame(engine_view),
             Pen::Tools(tools) => tools.handle_animation_frame(engine_view),
+            Pen::Stamp(stamp) => stamp.handle_animation_frame(engine_view),
         }
     }
 
@@ -137,6 +147,7 @@ impl PenBehaviour for Pen {
             Pen::Eraser(eraser) => eraser.fetch_clipboard_content(engine_view),
             Pen::Selector(selector) => selector.fetch_clipboard_content(engine_view),
             Pen::Tools(tools) => tools.fetch_clipboard_content(engine_view),
+            Pen::Stamp(stamp) => stamp.fetch_clipboard_content(engine_view),
         }
     }
 
@@ -151,6 +162,7 @@ impl PenBehaviour for Pen {
             Pen::Eraser(eraser) => eraser.cut_clipboard_content(engine_view),
             Pen::Selector(selector) => selector.cut_clipboard_content(engine_view),
             Pen::Tools(tools) => tools.cut_clipboard_content(engine_view),
+            Pen::Stamp(stamp) => stamp.cut_clipboard_content(engine_view),
         }
     }
 }
@@ -164,6 +176,7 @@ impl DrawableOnDoc for Pen {
             Pen::Eraser(eraser) => eraser.bounds_on_doc(engine_view),
             Pen::Selector(selector) => selector.bounds_on_doc(engine_view),
             Pen::Tools(tools) => tools.bounds_on_doc(engine_view),
+            Pen::Stamp(stamp) => stamp.bounds_on_doc(engine_view),
         }
     }
 
@@ -179,6 +192,7 @@ impl DrawableOnDoc for Pen {
             Pen::Eraser(eraser) => eraser.draw_on_doc(cx, engine_view),
             Pen::Selector(selector) => selector.draw_on_doc(cx, engine_view),
             Pen::Tools(tools) => tools.draw_on_doc(cx, engine_view),
+            Pen::Stamp(stamp) => stamp.draw_on_doc(cx, engine_view),
         }
     }
 }
@@ -212,6 +226,8 @@ pub enum PenStyle {
     Selector,
     #[serde(rename = "tools")]
     Tools,
+    #[serde(rename = "stamp")]
+    Stamp,
 }
 
 impl Default for PenStyle {
@@ -240,6 +256,7 @@ impl std::str::FromStr for PenStyle {
             "eraser" => Ok(Self::Eraser),
             "selector" => Ok(Self::Selector),
             "tools" => Ok(Self::Tools),
+            "stamp" => Ok(Self::Stamp),
             s => Err(anyhow::anyhow!(
                 "Creating PenStyle from &str failed, invalid name {s}"
             )),
@@ -256,6 +273,7 @@ impl Display for PenStyle {
             PenStyle::Eraser => write!(f, "eraser"),
             PenStyle::Selector => write!(f, "selector"),
             PenStyle::Tools => write!(f, "tools"),
+            PenStyle::Stamp => write!(f, "stamp"),
         }
     }
 }
@@ -269,6 +287,7 @@ impl PenStyle {
             Self::Eraser => String::from("pen-eraser-symbolic"),
             Self::Selector => String::from("pen-selector-symbolic"),
             Self::Tools => String::from("pen-tools-symbolic"),
+            Self::Stamp => String::from("pen-stamp-symbolic"),
         }
     }
 }

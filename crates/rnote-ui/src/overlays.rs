@@ -148,6 +148,7 @@ impl RnOverlays {
         imp.penssidebar.get().eraser_page().init(appwindow);
         imp.penssidebar.get().selector_page().init(appwindow);
         imp.penssidebar.get().tools_page().init(appwindow);
+        imp.penssidebar.get().stamp_page().init(appwindow);
 
         self.setup_colorpicker(appwindow);
         self.setup_tabview(appwindow);
@@ -179,8 +180,11 @@ impl RnOverlays {
                                 .change_selection_stroke_colors(stroke_color);
                             appwindow.handle_widget_flags(widget_flags, &canvas);
                         }
-                        PenStyle::Brush | PenStyle::Shaper | PenStyle::Eraser | PenStyle::Tools => {
-                        }
+                        PenStyle::Brush
+                        | PenStyle::Shaper
+                        | PenStyle::Eraser
+                        | PenStyle::Tools
+                        | PenStyle::Stamp => {}
                     }
 
                     // We have a global colorpicker, so we apply it to all styles.
@@ -231,7 +235,8 @@ impl RnOverlays {
                         | PenStyle::Brush
                         | PenStyle::Shaper
                         | PenStyle::Eraser
-                        | PenStyle::Tools => {}
+                        | PenStyle::Tools
+                        | PenStyle::Stamp => {}
                     }
 
                     // We have a global colorpicker, so we apply it to all styles

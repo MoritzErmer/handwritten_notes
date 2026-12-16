@@ -227,6 +227,7 @@ rnote_ui_gresources_icons_files = files(
     'icons/scalable/actions/pen-tools-laser-symbolic.svg',
     'icons/scalable/actions/pen-tools-offsetcameratool-symbolic.svg',
     'icons/scalable/actions/pen-tools-symbolic.svg',
+    'icons/scalable/actions/pen-stamp-symbolic.svg',
     'icons/scalable/actions/pen-tools-verticalspacetool-symbolic.svg',
     'icons/scalable/actions/pen-tools-zoomtool-symbolic.svg',
     'icons/scalable/actions/pen-typewriter-fontchooser-symbolic.svg',

@@ -1034,6 +1034,7 @@ impl RnAppWindow {
             .selector_page()
             .refresh_ui(self);
         self.overlays().penssidebar().tools_page().refresh_ui(self);
+        self.overlays().penssidebar().stamp_page().refresh_ui(self);
         self.sidebar().settings_panel().refresh_ui(self);
 
         if let Some(canvas) = canvas {
@@ -1246,6 +1247,23 @@ impl RnAppWindow {
                         .penssidebar()
                         .sidebar_stack()
                         .set_visible_child_name("tools_page");
+                }
+                PenStyle::Stamp => {
+                    self.overlays().penpicker().stamp_toggle().set_active(true);
+                    self.overlays()
+                        .penssidebar()
+                        .sidebar_stack()
+                        .set_visible_child_name("stamp_page");
+
+                    let stroke_color = self
+                        .engine_config()
+                        .read()
+                        .pens_config
+                        .stamp_config
+                        .stroke_color;
+                    self.overlays()
+                        .colorpicker()
+                        .set_stroke_color(gdk::RGBA::from_compose_color(stroke_color));
                 }
             }
         }

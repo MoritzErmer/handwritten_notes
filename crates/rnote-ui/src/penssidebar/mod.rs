@@ -3,6 +3,7 @@ mod brushpage;
 mod eraserpage;
 mod selectorpage;
 mod shaperpage;
+mod stamppage;
 mod toolspage;
 mod typewriterpage;
 
@@ -12,6 +13,7 @@ pub(crate) use eraserpage::RnEraserPage;
 use rnote_engine::pens::PenStyle;
 pub(crate) use selectorpage::RnSelectorPage;
 pub(crate) use shaperpage::RnShaperPage;
+pub(crate) use stamppage::RnStampPage;
 pub(crate) use toolspage::RnToolsPage;
 pub(crate) use typewriterpage::RnTypewriterPage;
 
@@ -54,6 +56,10 @@ mod imp {
         pub(crate) tools_stackpage: TemplateChild<StackPage>,
         #[template_child]
         pub(crate) tools_page: TemplateChild<RnToolsPage>,
+        #[template_child]
+        pub(crate) stamp_stackpage: TemplateChild<StackPage>,
+        #[template_child]
+        pub(crate) stamp_page: TemplateChild<RnStampPage>,
     }
 
     #[glib::object_subclass]
@@ -131,6 +137,10 @@ impl RnPensSideBar {
         self.imp().tools_page.get()
     }
 
+    pub(crate) fn stamp_page(&self) -> RnStampPage {
+        self.imp().stamp_page.get()
+    }
+
     pub(crate) fn init(&self, appwindow: &RnAppWindow) {
         self.imp()
             .sidebar_stack
@@ -158,6 +168,9 @@ impl RnPensSideBar {
                             }
                             "tools_page" => {
                                 appwindow.set_pen_style_with_lock(PenStyle::Tools);
+                            }
+                            "stamp_page" => {
+                                appwindow.set_pen_style_with_lock(PenStyle::Stamp);
                             }
                             _ => {}
                         };

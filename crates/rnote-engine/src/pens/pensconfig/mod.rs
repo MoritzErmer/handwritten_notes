@@ -3,6 +3,7 @@ pub mod brushconfig;
 pub mod eraserconfig;
 pub mod selectorconfig;
 pub mod shaperconfig;
+pub mod stampconfig;
 pub mod toolsconfig;
 pub mod typewriterconfig;
 
@@ -11,6 +12,7 @@ pub use brushconfig::BrushConfig;
 pub use eraserconfig::EraserConfig;
 pub use selectorconfig::SelectorConfig;
 pub use shaperconfig::ShaperConfig;
+pub use stampconfig::StampConfig;
 pub use toolsconfig::ToolsConfig;
 pub use typewriterconfig::TypewriterConfig;
 
@@ -36,6 +38,8 @@ pub struct PensConfig {
     pub selector_config: SelectorConfig,
     #[serde(default, rename = "tools_config")]
     pub tools_config: ToolsConfig,
+    #[serde(default, rename = "stamp_config")]
+    pub stamp_config: StampConfig,
 
     #[serde(rename = "shortcuts")]
     pub shortcuts: Shortcuts,
@@ -54,6 +58,7 @@ impl Default for PensConfig {
             eraser_config: EraserConfig::default(),
             selector_config: SelectorConfig::default(),
             tools_config: ToolsConfig::default(),
+            stamp_config: StampConfig::default(),
             shortcuts: Shortcuts::default(),
             pen_mode_pen_style: PenStyle::default(),
             pen_mode_eraser_style: PenStyle::Eraser,
@@ -75,6 +80,7 @@ impl PensConfig {
         self.shaper_config.smooth_options.stroke_color = Some(stroke_color);
         self.shaper_config.rough_options.stroke_color = Some(stroke_color);
         self.typewriter_config.text_style.color = stroke_color;
+        self.stamp_config.stroke_color = stroke_color;
     }
 
     pub fn set_all_fill_colors(&mut self, fill_color: Color) {
