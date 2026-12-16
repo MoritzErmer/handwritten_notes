@@ -31,6 +31,8 @@ mod imp {
         #[template_child]
         pub(crate) menubutton_box: TemplateChild<gtk4::Box>,
         #[template_child]
+        pub(crate) split_button: TemplateChild<gtk4::Button>,
+        #[template_child]
         pub(crate) menubutton: TemplateChild<MenuButton>,
         #[template_child]
         pub(crate) popovermenu: TemplateChild<PopoverMenu>,
@@ -52,6 +54,7 @@ mod imp {
                 file_image: TemplateChild::<Image>::default(),
                 file_label: TemplateChild::<Label>::default(),
                 menubutton_box: TemplateChild::<gtk4::Box>::default(),
+                split_button: TemplateChild::<gtk4::Button>::default(),
                 menubutton: TemplateChild::<MenuButton>::default(),
                 popovermenu: TemplateChild::<PopoverMenu>::default(),
             }
@@ -105,6 +108,13 @@ mod imp {
                     let current_file = value
                         .get::<Option<gio::File>>()
                         .expect("The value needs to be of type `Option<gio::File>`");
+                    // Folders can't be opened next to a document.
+                    let is_folder = current_file.as_ref().is_some_and(|f| {
+                        f.query_file_type(gio::FileQueryInfoFlags::NONE, None::<&gio::Cancellable>)
+                            == gio::FileType::Directory
+                    });
+                    self.split_button
+                        .set_visible(current_file.is_some() && !is_folder);
                     self.current_file.replace(current_file);
                 }
                 "position" => {
@@ -160,9 +170,10 @@ mod imp {
                     if gesture.current_button() > gdk::BUTTON_PRIMARY {
                         return;
                     }
-                    // Nicht beim Antippen des Menüknopfs.
+                    // Nicht beim Antippen des Menüknopfs oder des Knopfs "Rechts daneben öffnen".
                     if let Some(picked) = filerow.pick(x, y, gtk4::PickFlags::DEFAULT)
-                        && picked.is_ancestor(&filerow.imp().menubutton.get())
+                        && (picked == filerow.imp().menubutton_box.get().upcast::<Widget>()
+                            || picked.is_ancestor(&filerow.imp().menubutton_box.get()))
                     {
                         return;
                     }
@@ -279,6 +290,9 @@ impl RnFileRow {
         self.imp()
             .action_group
             .add_action(&actions::open(self, appwindow));
+        self.imp()
+            .action_group
+            .add_action(&actions::open_split(self, appwindow));
         self.imp()
             .action_group
             .add_action(&actions::open_in_default_app(self, appwindow));

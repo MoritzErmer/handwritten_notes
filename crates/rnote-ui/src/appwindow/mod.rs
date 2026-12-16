@@ -762,6 +762,47 @@ impl RnAppWindow {
         self.main_header().main_title().set_subtitle(&subtitle);
     }
 
+    /// Open the file in the right pane, next to the document on the left.
+    pub(crate) async fn open_file_in_split(&self, file: gio::File) {
+        let overlays = self.overlays();
+        if let Some(path) = file.path()
+            && let Some(page) = self.tabs_query_file_opened(&path)
+        {
+            if overlays.tabview_of_page(&page) == overlays.split_tabview() {
+                self.select_tab_page(&page);
+            } else if overlays.tabview().n_pages() > 1 {
+                overlays.split_toggle_page(&page, self);
+            } else {
+                self.select_tab_page(&page);
+                overlays.dispatch_toast_text(
+                    "Diese Datei ist schon offen. Wähle eine andere Datei für rechts.",
+                    crate::overlays::TEXT_TOAST_TIMEOUT_DEFAULT,
+                );
+            }
+            return;
+        }
+        // An empty document on the right, which the opened file then replaces.
+        let placeholder = if overlays.split_shown() {
+            None
+        } else {
+            let wrapper = self.new_canvas_wrapper();
+            let split_tabview = overlays.split_tabview();
+            let page = split_tabview.append(&wrapper);
+            split_tabview.set_selected_page(&page);
+            Some(page)
+        };
+        overlays.set_split_active(true, self);
+        let opened = self.open_file_w_dialogs(file, None, true).await;
+        if opened.is_none()
+            && let Some(page) = placeholder
+        {
+            let canvas = page.child().downcast::<RnCanvasWrapper>().unwrap().canvas();
+            if canvas.empty() && canvas.output_file().is_none() {
+                self.close_tab_finish(&page, true);
+            }
+        }
+    }
+
     /// Open several files. Multiple PDFs are offered to be appended to the current document.
     ///
     /// See `open_file_w_dialogs()` for a single file.
