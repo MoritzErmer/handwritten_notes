@@ -50,6 +50,10 @@ mod imp {
         #[template_child]
         pub(crate) shape_recognition_hold_row: TemplateChild<adw::SpinRow>,
         #[template_child]
+        pub(crate) smoothing_enabled_row: TemplateChild<adw::SwitchRow>,
+        #[template_child]
+        pub(crate) smoothing_row: TemplateChild<adw::SpinRow>,
+        #[template_child]
         pub(crate) texturedstyle_distribution_row: TemplateChild<adw::ComboRow>,
         #[template_child]
         pub(crate) stroke_width_picker: TemplateChild<RnStrokeWidthPicker>,
@@ -453,6 +457,36 @@ impl RnBrushPage {
                     .shape_recognition_hold_ms = row.value().round() as u32;
             }
         ));
+        imp.smoothing_enabled_row
+            .get()
+            .connect_active_notify(clone!(
+                #[weak]
+                appwindow,
+                move |row| {
+                    appwindow
+                        .engine_config()
+                        .write()
+                        .pens_config
+                        .brush_config
+                        .smoothing_enabled = row.is_active();
+                }
+            ));
+        imp.smoothing_enabled_row
+            .bind_property("active", &imp.smoothing_row.get(), "sensitive")
+            .sync_create()
+            .build();
+        imp.smoothing_row.get().connect_changed(clone!(
+            #[weak]
+            appwindow,
+            move |row| {
+                appwindow
+                    .engine_config()
+                    .write()
+                    .pens_config
+                    .brush_config
+                    .smoothing = row.value().round().max(1.0) as u32;
+            }
+        ));
 
         // Textured style
         // Density
@@ -518,6 +552,10 @@ impl RnBrushPage {
             .set_active(brush_config.shape_recognition);
         imp.shape_recognition_hold_row
             .set_value(f64::from(brush_config.shape_recognition_hold_ms));
+        imp.smoothing_enabled_row
+            .set_active(brush_config.smoothing_enabled);
+        imp.smoothing_row
+            .set_value(f64::from(brush_config.smoothing.max(1)));
         self.set_brush_style(brush_config.style);
         self.set_buildertype(brush_config.builder_type);
 

@@ -102,6 +102,8 @@ impl RnAppWindow {
         self.add_action(&action_selection_trash);
         let action_selection_duplicate = gio::SimpleAction::new("selection-duplicate", None);
         self.add_action(&action_selection_duplicate);
+        let action_selection_straighten = gio::SimpleAction::new("selection-straighten", None);
+        self.add_action(&action_selection_straighten);
         let action_selection_invert_color = gio::SimpleAction::new("selection-invert-color", None);
         self.add_action(&action_selection_invert_color);
         let action_selection_select_all = gio::SimpleAction::new("selection-select-all", None);
@@ -528,6 +530,34 @@ impl RnAppWindow {
                 };
                 let widget_flags = canvas.engine_mut().duplicate_selection();
                 appwindow.handle_widget_flags(widget_flags, &canvas);
+            }
+        ));
+
+        // straighten slanted lines of handwriting in the selection
+        action_selection_straighten.connect_activate(clone!(
+            #[weak(rename_to=appwindow)]
+            self,
+            move |_, _| {
+                let Some(canvas) = appwindow.active_tab_canvas() else {
+                    return;
+                };
+                if canvas.engine_ref().nothing_selected() {
+                    appwindow.overlays().dispatch_toast_text(
+                        &gettext("Select the handwriting to straighten first"),
+                        crate::overlays::TEXT_TOAST_TIMEOUT_DEFAULT,
+                    );
+                    return;
+                }
+                let (widget_flags, n_lines) = canvas.engine_mut().straighten_selection();
+                appwindow.handle_widget_flags(widget_flags, &canvas);
+                let text = match n_lines {
+                    0 => gettext("The lines are already straight"),
+                    1 => gettext("Straightened one line"),
+                    n => gettext("Straightened {} lines").replace("{}", &n.to_string()),
+                };
+                appwindow
+                    .overlays()
+                    .dispatch_toast_text(&text, crate::overlays::TEXT_TOAST_TIMEOUT_DEFAULT);
             }
         ));
 

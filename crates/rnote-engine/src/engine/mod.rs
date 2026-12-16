@@ -24,6 +24,7 @@ use crate::pens::PenMode;
 use crate::pens::{Pen, PenStyle};
 use crate::store::StrokeKey;
 use crate::store::render_comp::{self, RenderCompState};
+use crate::strokes::Stroke;
 use crate::strokes::content::GeneratedContentImages;
 use crate::strokes::textstroke::{TextAttribute, TextStyle};
 use crate::{Camera, Document, PenHolder, StrokeStore};
@@ -841,6 +842,55 @@ impl Engine {
             | self.doc_resize_autoexpand()
             | self.record(Instant::now())
             | self.update_rendering_current_viewport()
+    }
+
+    /// Straighten slanted lines of handwriting in the selection.
+    ///
+    /// The handwritten strokes are grouped into lines, and every line is rotated so that it runs horizontally.
+    /// Returns the widget flags and how many lines were straightened.
+    pub fn straighten_selection(&mut self) -> (WidgetFlags, usize) {
+        use crate::pens::handwriting::{WritingItem, straighten_lines};
+
+        let selection = self.store.selection_keys_as_rendered();
+        let keys: Vec<StrokeKey> = selection
+            .iter()
+            .copied()
+            .filter(|&key| matches!(self.store.get_stroke_ref(key), Some(Stroke::BrushStroke(_))))
+            .collect();
+        let items: Vec<WritingItem> = keys
+            .iter()
+            .map(|&key| {
+                let points = match self.store.get_stroke_ref(key) {
+                    Some(Stroke::BrushStroke(brushstroke)) => brushstroke
+                        .path
+                        .clone()
+                        .into_elements()
+                        .into_iter()
+                        .map(|el| el.pos)
+                        .collect(),
+                    _ => vec![],
+                };
+                WritingItem { points }
+            })
+            .collect();
+
+        let corrections = straighten_lines(&items);
+        if corrections.is_empty() {
+            return (WidgetFlags::default(), 0);
+        }
+        for correction in &corrections {
+            let line_keys: Vec<StrokeKey> = correction.items.iter().map(|&i| keys[i]).collect();
+            self.store
+                .rotate_strokes(&line_keys, correction.angle, correction.center);
+            self.store.update_geometry_for_strokes(&line_keys);
+            self.store.set_rendering_dirty_for_strokes(&line_keys);
+        }
+
+        let widget_flags = self.current_pen_update_state()
+            | self.doc_resize_autoexpand()
+            | self.record(Instant::now())
+            | self.update_rendering_current_viewport();
+        (widget_flags, corrections.len())
     }
 
     pub fn trash_selection(&mut self) -> WidgetFlags {

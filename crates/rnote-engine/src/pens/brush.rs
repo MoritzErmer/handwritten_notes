@@ -1,6 +1,7 @@
 // Imports
 use super::PenBehaviour;
 use super::PenStyle;
+use super::handwriting;
 use super::loopselect::SelectOffer;
 use super::pensconfig::brushconfig::BrushStyle;
 use super::shaperecognition::{self, RecognizedShape, ShapeDrag};
@@ -228,6 +229,8 @@ impl PenBehaviour for Brush {
                         .style_for_current_options();
                 }
 
+                Self::smooth_stroke(*current_stroke_key, engine_view);
+
                 // Finish up the last stroke
                 engine_view
                     .store
@@ -402,6 +405,8 @@ impl PenBehaviour for Brush {
                                 .brush_config
                                 .style_for_current_options();
                         }
+
+                        Self::smooth_stroke(*current_stroke_key, engine_view);
 
                         // Finish up the last stroke
                         engine_view
@@ -635,6 +640,29 @@ impl Brush {
         Self::replace_stroke_w_shape(*current_stroke_key, &shape, pressure, engine_view);
         hold.pressure = pressure;
         hold.snapped = Some(ShapeDrag::new(&shape, hold.last_pos));
+    }
+
+    /// Smooth out the jitter of the finished stroke, depending on the configured smoothing level.
+    fn smooth_stroke(key: StrokeKey, engine_view: &mut EngineViewMut) {
+        let Some(sigma) = engine_view
+            .config
+            .pens_config
+            .brush_config
+            .smoothing_sigma(engine_view.camera.total_zoom())
+        else {
+            return;
+        };
+        let Some(Stroke::BrushStroke(brushstroke)) = engine_view.store.get_stroke_mut(key) else {
+            return;
+        };
+        let elements = brushstroke.path.clone().into_elements();
+        if elements.len() < 3 {
+            return;
+        }
+        let smoothed = handwriting::smooth_elements(&elements, sigma);
+        if let Some(path) = handwriting::smooth_path_from_elements(&smoothed) {
+            brushstroke.replace_path(path);
+        }
     }
 
     fn replace_stroke_w_shape(
