@@ -3730,6 +3730,9 @@ msgstr "Seite antippen springt hin. Zum Umsortieren am Griff ziehen oder die Pfe
 msgid "No document open"
 msgstr "Kein Dokument geöffnet"
 
+msgid "Table of Contents"
+msgstr "Inhaltsverzeichnis"
+
 msgid "Drag to Move the Page"
 msgstr "Ziehen, um die Seite zu verschieben"
 

@@ -5,6 +5,7 @@ mod input;
 
 // Re-exports
 pub(crate) use canvaslayout::RnCanvasLayout;
+pub(crate) use input::follow_pdf_link;
 pub(crate) use input::reject_pointer_input;
 pub(crate) use input::{DetectedPenInput, last_detected_pen_input};
 

@@ -1,5 +1,6 @@
 // Imports
 use super::content::GeneratedContentImages;
+use super::pdflinks::{PdfPageInfo, extract_pdf_page_infos};
 use super::resize::{ImageSizeOption, calculate_resize_ratio};
 use super::{Content, Stroke};
 use crate::Image;
@@ -52,6 +53,9 @@ pub struct VectorImage {
     /// The id of the stamp this image was placed with, if it is a stamp.
     #[serde(rename = "stamp_id", default, skip_serializing_if = "Option::is_none")]
     pub stamp_id: Option<String>,
+    /// Links and table of contents of an imported PDF page.
+    #[serde(rename = "pdf_info", default, skip_serializing_if = "Option::is_none")]
+    pub pdf_info: Option<Box<PdfPageInfo>>,
 }
 
 impl Default for VectorImage {
@@ -63,6 +67,7 @@ impl Default for VectorImage {
             erasable: false,
             pdf_page: false,
             stamp_id: None,
+            pdf_info: None,
         }
     }
 }
@@ -252,6 +257,7 @@ impl VectorImage {
             erasable: false,
             pdf_page: false,
             stamp_id: None,
+            pdf_info: None,
         })
     }
 
@@ -310,6 +316,7 @@ impl VectorImage {
         let x = insert_pos[0];
         let mut y = insert_pos[1];
         let render_cache = hayro_svg::RenderCache::new();
+        let mut infos = extract_pdf_page_infos(&pdf, page_range.clone()).into_iter();
 
         // TODO: investigate if this can be parallelized with rayon's `par_iter()`
         let svgs = page_range
@@ -356,12 +363,12 @@ impl VectorImage {
                 );
                 let svg = Svg { svg_data, bounds };
 
-                Some(svg)
+                Some((svg, infos.next()))
             })
-            .collect::<Vec<Svg>>();
+            .collect::<Vec<(Svg, Option<PdfPageInfo>)>>();
 
         svgs.into_par_iter()
-            .map(|svg| {
+            .map(|(svg, info)| {
                 Self::from_svg_str(
                     svg.svg_data.as_str(),
                     svg.bounds.mins,
@@ -369,6 +376,7 @@ impl VectorImage {
                 )
                 .map(|mut image| {
                     image.pdf_page = true;
+                    image.pdf_info = info.map(Box::new);
                     image
                 })
             })
