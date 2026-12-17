@@ -54,13 +54,7 @@ impl EngineSnapshot {
         let (snapshot_sender, snapshot_receiver) = oneshot::channel::<anyhow::Result<Self>>();
 
         rayon::spawn(move || {
-            let result = || -> anyhow::Result<Self> {
-                let rnote_file = rnoteformat::RnoteFile::load_from_bytes(&bytes)
-                    .context("loading RnoteFile from bytes failed.")?;
-                Ok(ijson::from_value(&rnote_file.engine_snapshot)?)
-            };
-
-            if let Err(_data) = snapshot_sender.send(result()) {
+            if let Err(_data) = snapshot_sender.send(Self::load_from_rnote_bytes_blocking(&bytes)) {
                 error!(
                     "Sending bytes result to receiver failed while loading rnote bytes in. Receiver already dropped."
                 );
@@ -69,6 +63,13 @@ impl EngineSnapshot {
 
         snapshot_receiver.await?
     }
+    /// Loads a snapshot from the bytes of a .rnote file on the current thread.
+    pub fn load_from_rnote_bytes_blocking(bytes: &[u8]) -> anyhow::Result<Self> {
+        let rnote_file = rnoteformat::RnoteFile::load_from_bytes(bytes)
+            .context("loading RnoteFile from bytes failed.")?;
+        Ok(ijson::from_value(&rnote_file.engine_snapshot)?)
+    }
+
     /// Loads from the bytes of a Xournal++ .xopp file.
     ///
     /// To import this snapshot into the current engine, use [`Engine::load_snapshot()`].

@@ -81,6 +81,7 @@ rnote_ui_sources = files(
     'settingspanel/penshortcutmodels.rs',
     'settingspanel/penshortcutrow.rs',
     'sidebar.rs',
+    'stamps.rs',
     'strokecontentpaintable.rs',
     'strokecontentpreview.rs',
     'strokewidthpicker/mod.rs',

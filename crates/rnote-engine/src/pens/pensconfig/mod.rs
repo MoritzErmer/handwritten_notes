@@ -80,7 +80,6 @@ impl PensConfig {
         self.shaper_config.smooth_options.stroke_color = Some(stroke_color);
         self.shaper_config.rough_options.stroke_color = Some(stroke_color);
         self.typewriter_config.text_style.color = stroke_color;
-        self.stamp_config.stroke_color = stroke_color;
     }
 
     pub fn set_all_fill_colors(&mut self, fill_color: Color) {

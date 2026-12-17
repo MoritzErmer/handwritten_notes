@@ -104,6 +104,8 @@ impl RnAppWindow {
         self.add_action(&action_selection_duplicate);
         let action_selection_straighten = gio::SimpleAction::new("selection-straighten", None);
         self.add_action(&action_selection_straighten);
+        let action_selection_save_stamp = gio::SimpleAction::new("selection-save-stamp", None);
+        self.add_action(&action_selection_save_stamp);
         let action_selection_invert_color = gio::SimpleAction::new("selection-invert-color", None);
         self.add_action(&action_selection_invert_color);
         let action_selection_select_all = gio::SimpleAction::new("selection-select-all", None);
@@ -581,6 +583,15 @@ impl RnAppWindow {
                 appwindow
                     .overlays()
                     .dispatch_toast_text(&text, crate::overlays::TEXT_TOAST_TIMEOUT_DEFAULT);
+            }
+        ));
+
+        // save the selected handwriting as stamp
+        action_selection_save_stamp.connect_activate(clone!(
+            #[weak(rename_to=appwindow)]
+            self,
+            move |_, _| {
+                crate::stamps::save_selection_as_stamp(&appwindow);
             }
         ));
 

@@ -1280,16 +1280,6 @@ impl RnAppWindow {
                         .penssidebar()
                         .sidebar_stack()
                         .set_visible_child_name("stamp_page");
-
-                    let stroke_color = self
-                        .engine_config()
-                        .read()
-                        .pens_config
-                        .stamp_config
-                        .stroke_color;
-                    self.overlays()
-                        .colorpicker()
-                        .set_stroke_color(gdk::RGBA::from_compose_color(stroke_color));
                 }
             }
         }

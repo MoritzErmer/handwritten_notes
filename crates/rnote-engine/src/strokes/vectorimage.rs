@@ -49,6 +49,9 @@ pub struct VectorImage {
         skip_serializing_if = "std::ops::Not::not"
     )]
     pub pdf_page: bool,
+    /// The id of the stamp this image was placed with, if it is a stamp.
+    #[serde(rename = "stamp_id", default, skip_serializing_if = "Option::is_none")]
+    pub stamp_id: Option<String>,
 }
 
 impl Default for VectorImage {
@@ -59,6 +62,7 @@ impl Default for VectorImage {
             rectangle: Rectangle::default(),
             erasable: false,
             pdf_page: false,
+            stamp_id: None,
         }
     }
 }
@@ -247,6 +251,7 @@ impl VectorImage {
             rectangle,
             erasable: false,
             pdf_page: false,
+            stamp_id: None,
         })
     }
 

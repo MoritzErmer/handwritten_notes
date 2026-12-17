@@ -6,6 +6,7 @@ pub mod import;
 pub mod pages;
 pub mod rendering;
 pub mod snapshot;
+pub mod stamps;
 pub mod strokecontent;
 pub mod visual_debug;
 
