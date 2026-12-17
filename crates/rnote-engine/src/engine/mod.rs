@@ -916,9 +916,7 @@ impl Engine {
     ///
     /// Returns the strokes and the bounds they had, or `None` when nothing is selected.
     pub fn take_selection(&mut self) -> Option<(StrokeContent, Aabb, WidgetFlags)> {
-        let selection_keys = self.store.selection_keys_as_rendered();
-        let bounds = self.store.bounds_for_strokes(&selection_keys)?;
-        let content = self.store.cut_stroke_content(&selection_keys);
+        let (content, bounds) = self.cut_selection_content()?;
         let mut widget_flags = self.current_pen_update_state()
             | self.doc_resize_autoexpand()
             | self.record(Instant::now())
@@ -926,6 +924,14 @@ impl Engine {
         widget_flags.store_modified = true;
         widget_flags.redraw = true;
         Some((content, bounds, widget_flags))
+    }
+
+    /// Cuts the selected strokes without updating the rendering.
+    fn cut_selection_content(&mut self) -> Option<(StrokeContent, Aabb)> {
+        let selection_keys = self.store.selection_keys_as_rendered();
+        let bounds = self.store.bounds_for_strokes(&selection_keys)?;
+        let content = self.store.cut_stroke_content(&selection_keys);
+        Some((content, bounds))
     }
 
     pub fn nothing_selected(&self) -> bool {
@@ -1110,7 +1116,6 @@ mod page_navigation_tests {
 #[cfg(test)]
 mod take_selection_tests {
     use super::*;
-    use crate::strokes::resize::ImageSizeOption;
     use crate::strokes::{ShapeStroke, Stroke};
     use rnote_compose::Shape;
     use rnote_compose::shapes::Rectangle;
@@ -1126,6 +1131,7 @@ mod take_selection_tests {
 
     #[test]
     fn move_selection_into_other_document() {
+        // Only the store logic, the rendering update needs a running main loop.
         let mut source = Engine::default();
         let mut target = Engine::default();
         insert_rect(
@@ -1138,17 +1144,17 @@ mod take_selection_tests {
             Vector2::new(100.0, 100.0),
             Vector2::new(120.0, 140.0),
         );
-        assert!(source.take_selection().is_none());
+        assert!(source.cut_selection_content().is_none());
 
-        let _ = source.select_all_strokes();
-        let (content, bounds, _) = source.take_selection().unwrap();
+        let all = source.store.stroke_keys_as_rendered();
+        source.store.set_selected_keys(&all, true);
+        let (content, bounds) = source.cut_selection_content().unwrap();
         assert_eq!(content.strokes.len(), 2);
         assert!(source.store.stroke_keys_as_rendered().is_empty());
         assert!(source.nothing_selected());
 
         let pos = Vector2::new(300.0, 400.0);
-        let _ = target.insert_stroke_content(content, pos, ImageSizeOption::RespectOriginalSize);
-        let keys = target.store.stroke_keys_as_rendered();
+        let keys = target.store.insert_stroke_content(content, 1.0, pos);
         assert_eq!(keys.len(), 2);
         let new_bounds = target.store.bounds_for_strokes(&keys).unwrap();
         assert!((new_bounds.mins - pos).length() < 1e-6);
