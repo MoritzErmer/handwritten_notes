@@ -107,6 +107,14 @@ impl PenHolder {
         }
     }
 
+    /// Whether the selector currently drags a selection.
+    pub fn is_dragging_selection(&self) -> bool {
+        match &self.current_pen {
+            Pen::Selector(s) => s.is_dragging_selection(),
+            _ => false,
+        }
+    }
+
     pub fn current_pen_ref(&mut self) -> &Pen {
         &self.current_pen
     }

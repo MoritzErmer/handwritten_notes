@@ -461,6 +461,17 @@ impl DrawableOnDoc for Selector {
 }
 
 impl Selector {
+    /// Whether a selection is currently being dragged (moved) by the pen.
+    pub fn is_dragging_selection(&self) -> bool {
+        matches!(
+            self.state,
+            SelectorState::ModifySelection {
+                modify_state: ModifyState::Translate { .. },
+                ..
+            }
+        )
+    }
+
     /// The threshold where above it the translation is applied. In surface coordinates.
     const TRANSLATE_OFFSET_THRESHOLD: f64 = 1.414;
     /// The threshold angle (in radians) where above it the rotation is applied.
