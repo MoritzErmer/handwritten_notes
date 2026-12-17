@@ -17,7 +17,7 @@ use gtk4::{
 use p2d::bounding_volume::Aabb;
 use rayon::prelude::*;
 use rnote_engine::Image;
-use rnote_engine::engine::{DocPage, StrokeContent};
+use rnote_engine::engine::{DocPage, PdfLinkAction, PdfOutline, StrokeContent};
 use std::cell::{Cell, RefCell};
 use std::time::Duration;
 use tracing::error;
@@ -77,6 +77,10 @@ mod imp {
         pub(crate) scroller: RefCell<Option<ScrolledWindow>>,
         pub(crate) list: RefCell<Option<ListBox>>,
         pub(crate) empty_label: RefCell<Option<Label>>,
+        pub(crate) outline_expander: RefCell<Option<gtk4::Expander>>,
+        pub(crate) outline_list: RefCell<Option<ListBox>>,
+        /// Was ein Eintrag im Inhaltsverzeichnis tut, in der Reihenfolge der Zeilen.
+        pub(crate) outline_actions: RefCell<Vec<Option<PdfLinkAction>>>,
         pub(crate) dirty: Cell<bool>,
         pub(crate) rendering: Cell<bool>,
         pub(crate) render_timeout: RefCell<Option<glib::SourceId>>,
@@ -120,7 +124,30 @@ mod imp {
             empty_label.set_margin_top(24);
             empty_label.set_visible(false);
 
+            // Inhaltsverzeichnis importierter PDFs
+            let outline_list = ListBox::new();
+            outline_list.set_selection_mode(SelectionMode::None);
+            outline_list.set_activate_on_single_click(true);
+            outline_list.add_css_class("navigation-sidebar");
+            outline_list.add_css_class("pdf-outline");
+            outline_list.connect_row_activated(clone!(
+                #[weak(rename_to=overview)]
+                obj,
+                move |_, row| overview.outline_row_activated(row)
+            ));
+            let outline_expander = gtk4::Expander::builder()
+                .label(gettext("Table of Contents"))
+                .expanded(true)
+                .visible(false)
+                .margin_start(6)
+                .margin_end(6)
+                .margin_top(4)
+                .margin_bottom(4)
+                .child(&outline_list)
+                .build();
+
             let inner = gtk4::Box::new(Orientation::Vertical, 0);
+            inner.append(&outline_expander);
             inner.append(&list);
             inner.append(&empty_label);
 
@@ -147,6 +174,8 @@ mod imp {
             self.scroller.replace(Some(scroller));
             self.list.replace(Some(list));
             self.empty_label.replace(Some(empty_label));
+            self.outline_expander.replace(Some(outline_expander));
+            self.outline_list.replace(Some(outline_list));
         }
 
         fn dispose(&self) {
@@ -228,9 +257,12 @@ impl RnPageOverview {
         }
         imp.dirty.set(false);
         let Some(canvas) = self.active_canvas() else {
+            self.rebuild_outline(vec![]);
             self.rebuild_list(vec![], vec![]);
             return;
         };
+        let outlines = canvas.engine_ref().pdf_outlines();
+        self.rebuild_outline(outlines);
         let pages = canvas.engine_ref().extract_doc_page_contents();
         let infos: Vec<DocPage> = pages.iter().map(|(page, _)| *page).collect();
         let contents: Vec<StrokeContent> = pages.into_iter().map(|(_, content)| content).collect();
@@ -276,6 +308,86 @@ impl RnPageOverview {
                 }
             }
         ));
+    }
+
+    /// Zeigt das Inhaltsverzeichnis der importierten PDFs. Ohne Inhaltsverzeichnis bleibt der Bereich verborgen.
+    fn rebuild_outline(&self, outlines: Vec<PdfOutline>) {
+        let imp = self.imp();
+        let (Some(expander), Some(list)) = (
+            imp.outline_expander.borrow().clone(),
+            imp.outline_list.borrow().clone(),
+        ) else {
+            return;
+        };
+        let mut actions = imp.outline_actions.borrow_mut();
+        actions.clear();
+        list.remove_all();
+        let several = outlines.len() > 1;
+        for (pdf_i, outline) in outlines.into_iter().enumerate() {
+            if several {
+                let title = outline
+                    .title
+                    .clone()
+                    .unwrap_or_else(|| format!("PDF {}", pdf_i + 1));
+                let header = Label::new(Some(&title));
+                header.set_xalign(0.0);
+                header.add_css_class("heading");
+                header.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+                header.set_margin_top(6);
+                header.set_margin_start(6);
+                let row = gtk4::ListBoxRow::builder()
+                    .child(&header)
+                    .activatable(false)
+                    .selectable(false)
+                    .build();
+                list.append(&row);
+                actions.push(None);
+            }
+            for item in outline.items {
+                let label = Label::new(Some(&item.title));
+                label.set_xalign(0.0);
+                label.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+                label.set_tooltip_text(Some(&item.title));
+                label.set_margin_start(6 + 14 * item.level.min(6) as i32);
+                label.set_margin_top(2);
+                label.set_margin_bottom(2);
+                if item.level == 0 {
+                    label.add_css_class("outline-top");
+                }
+                if item.action.is_none() {
+                    // Die Seite wurde nicht importiert oder gelöscht.
+                    label.add_css_class("dim-label");
+                }
+                let row = gtk4::ListBoxRow::builder()
+                    .child(&label)
+                    .activatable(item.action.is_some())
+                    .build();
+                list.append(&row);
+                actions.push(item.action);
+            }
+        }
+        expander.set_visible(!actions.is_empty());
+    }
+
+    fn outline_row_activated(&self, row: &gtk4::ListBoxRow) {
+        let action = {
+            let actions = self.imp().outline_actions.borrow();
+            let Ok(index) = usize::try_from(row.index()) else {
+                return;
+            };
+            actions.get(index).cloned().flatten()
+        };
+        let Some(action) = action else {
+            return;
+        };
+        let Some(appwindow) = self.imp().appwindow.upgrade() else {
+            return;
+        };
+        let Some(canvas) = appwindow.active_tab_canvas() else {
+            return;
+        };
+        let widget_flags = crate::canvas::follow_pdf_link(&canvas, action);
+        appwindow.handle_widget_flags(widget_flags, &canvas);
     }
 
     fn rebuild_list(&self, pages: Vec<DocPage>, textures: Vec<Option<gdk::Texture>>) {

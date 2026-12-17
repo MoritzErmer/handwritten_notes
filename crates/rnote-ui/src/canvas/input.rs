@@ -6,15 +6,116 @@ use p2d::math::Vector2;
 use rnote_compose::penevent::{KeyboardKey, ModifierKey, PenEvent, PenState, ShortcutKey};
 use rnote_compose::penpath::Element;
 use rnote_engine::WidgetFlags;
+use rnote_engine::engine::PdfLinkAction;
 use rnote_engine::ext::EventPropagationExt;
 use rnote_engine::ext::GraphenePointExt;
 use rnote_engine::pens::PenMode;
+use rnote_engine::pens::PenStyle;
 use rnote_engine::pens::penholder::BacklogPolicy;
 use rnote_engine::strokes::resize::ImageSizeOption;
 use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
 use std::time::{Duration, Instant};
 use tracing::trace;
+
+/// How far the pen may move during a tap on a link, in pixels on the screen.
+const LINK_TAP_MAX_MOVE_PX: f64 = 12.0;
+/// How long a tap on a link may take.
+const LINK_TAP_MAX_DURATION: Duration = Duration::from_millis(600);
+
+/// A pen that was put down on a link of a PDF page. Its events are held back until it is clear whether this is a
+/// tap (follow the link) or the start of writing (replay the events).
+struct LinkTap {
+    start: Vector2,
+    started: Instant,
+    action: PdfLinkAction,
+    held: Vec<(PenEvent, Option<PenMode>, Instant)>,
+}
+
+enum LinkTapOutcome {
+    Dispatch(Vec<(PenEvent, Option<PenMode>, Instant)>),
+    Follow(PdfLinkAction),
+}
+
+thread_local! {
+    static LINK_TAP: std::cell::RefCell<Option<LinkTap>> = const { std::cell::RefCell::new(None) };
+    static PEN_IS_DOWN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Decides what happens with a pen event with regard to links on PDF pages.
+fn link_tap_filter(
+    canvas: &RnCanvas,
+    pen_event: PenEvent,
+    pen_mode: Option<PenMode>,
+    event_time: Instant,
+) -> LinkTapOutcome {
+    let is_down = matches!(pen_event, PenEvent::Down { .. });
+    let was_down = PEN_IS_DOWN.with(|d| d.replace(is_down));
+    let pos = match &pen_event {
+        PenEvent::Down { element, .. }
+        | PenEvent::Up { element, .. }
+        | PenEvent::Proximity { element, .. } => element.pos,
+        _ => return LinkTapOutcome::Dispatch(vec![(pen_event, pen_mode, event_time)]),
+    };
+
+    let Some(mut tap) = LINK_TAP.with(|t| t.borrow_mut().take()) else {
+        // A new touch down on a link starts a possible tap.
+        if is_down && !was_down && pen_mode != Some(PenMode::Eraser) {
+            let engine = canvas.engine_ref();
+            if engine.current_pen_style_w_override() != PenStyle::Eraser
+                && let Some(action) = engine.pdf_link_at(pos)
+            {
+                drop(engine);
+                LINK_TAP.with(|t| {
+                    t.replace(Some(LinkTap {
+                        start: pos,
+                        started: event_time,
+                        action,
+                        held: vec![(pen_event, pen_mode, event_time)],
+                    }))
+                });
+                return LinkTapOutcome::Dispatch(vec![]);
+            }
+        }
+        return LinkTapOutcome::Dispatch(vec![(pen_event, pen_mode, event_time)]);
+    };
+
+    let zoom = canvas.engine_ref().camera.total_zoom();
+    let moved_px = (pos - tap.start).length() * zoom;
+    let in_time = event_time.saturating_duration_since(tap.started) <= LINK_TAP_MAX_DURATION;
+    if moved_px > LINK_TAP_MAX_MOVE_PX || !in_time {
+        // Not a tap: hand over everything that was held back.
+        tap.held.push((pen_event, pen_mode, event_time));
+        return LinkTapOutcome::Dispatch(tap.held);
+    }
+    if is_down {
+        tap.held.push((pen_event, pen_mode, event_time));
+        LINK_TAP.with(|t| t.replace(Some(tap)));
+        return LinkTapOutcome::Dispatch(vec![]);
+    }
+    // Lifted quickly and without moving: a tap.
+    LinkTapOutcome::Follow(tap.action)
+}
+
+/// Follows a link of a PDF page: scrolls to the target or opens the address outside the app.
+pub(crate) fn follow_pdf_link(canvas: &RnCanvas, action: PdfLinkAction) -> WidgetFlags {
+    match action {
+        PdfLinkAction::GoTo(pos) => canvas.engine_mut().scroll_to_doc_pos(pos),
+        PdfLinkAction::OpenUri(uri) => {
+            let window = canvas.root().and_downcast::<gtk4::Window>();
+            gtk4::UriLauncher::new(&uri).launch(
+                window.as_ref(),
+                gtk4::gio::Cancellable::NONE,
+                move |res| {
+                    if let Err(e) = res {
+                        tracing::error!("Opening link '{uri}' failed, Err: {e:?}");
+                    }
+                },
+            );
+            WidgetFlags::default()
+        }
+    }
+}
 
 /// A stylus input that was detected, shown in the settings to help with setting up the pen buttons.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -198,6 +299,7 @@ pub(crate) fn handle_pointer_controller_event(
 
     let mut handle_pen_event = false;
     let mut propagation = glib::Propagation::Proceed;
+    let mut link_action: Option<PdfLinkAction> = None;
 
     match gdk_event_type {
         gdk::EventType::MotionNotify => {
@@ -362,54 +464,52 @@ pub(crate) fn handle_pointer_controller_event(
                 }
             }
 
-            match pen_state {
-                PenState::Up => {
-                    canvas.enable_drawing_cursor(false);
+            let pen_event = match pen_state {
+                PenState::Up => PenEvent::Up {
+                    element,
+                    modifier_keys: modifier_keys.clone(),
+                },
+                PenState::Proximity => PenEvent::Proximity {
+                    element,
+                    modifier_keys: modifier_keys.clone(),
+                },
+                PenState::Down => PenEvent::Down {
+                    element,
+                    modifier_keys: modifier_keys.clone(),
+                },
+            };
 
-                    let (ep, wf) = canvas.engine_mut().handle_pen_event(
-                        PenEvent::Up {
-                            element,
-                            modifier_keys: modifier_keys.clone(),
-                        },
-                        pen_mode,
-                        event_time,
-                    );
-                    widget_flags |= wf;
-                    propagation = ep.into_glib();
+            // Tapping a link on a PDF page follows it instead of drawing a dot.
+            let to_dispatch = match link_tap_filter(canvas, pen_event, pen_mode, event_time) {
+                LinkTapOutcome::Dispatch(events) => events,
+                LinkTapOutcome::Follow(action) => {
+                    link_action = Some(action);
+                    vec![]
                 }
-                PenState::Proximity => {
-                    canvas.enable_drawing_cursor(false);
-
-                    let (ep, wf) = canvas.engine_mut().handle_pen_event(
-                        PenEvent::Proximity {
-                            element,
-                            modifier_keys: modifier_keys.clone(),
-                        },
-                        pen_mode,
-                        event_time,
-                    );
-                    widget_flags |= wf;
-                    propagation = ep.into_glib();
+            };
+            for (pen_event, pen_mode, event_time) in to_dispatch {
+                match &pen_event {
+                    PenEvent::Down { element, .. } => {
+                        canvas.grab_focus();
+                        canvas.enable_drawing_cursor(true);
+                        let drag_pos = dragging_selection.then_some(element.pos);
+                        SELECTION_DRAG_POS.with(|p| p.set(drag_pos));
+                    }
+                    _ => canvas.enable_drawing_cursor(false),
                 }
-                PenState::Down => {
-                    canvas.grab_focus();
-                    canvas.enable_drawing_cursor(true);
-                    let drag_pos = dragging_selection.then_some(element.pos);
-                    SELECTION_DRAG_POS.with(|p| p.set(drag_pos));
-
-                    let (ep, wf) = canvas.engine_mut().handle_pen_event(
-                        PenEvent::Down {
-                            element,
-                            modifier_keys: modifier_keys.clone(),
-                        },
-                        pen_mode,
-                        event_time,
-                    );
-                    widget_flags |= wf;
-                    propagation = ep.into_glib();
-                }
+                let (ep, wf) = canvas
+                    .engine_mut()
+                    .handle_pen_event(pen_event, pen_mode, event_time);
+                widget_flags |= wf;
+                propagation = ep.into_glib();
             }
         }
+    }
+
+    if let Some(action) = link_action {
+        // The tap is used up by the link.
+        propagation = glib::Propagation::Stop;
+        widget_flags |= follow_pdf_link(canvas, action);
     }
 
     canvas.emit_handle_widget_flags(widget_flags);

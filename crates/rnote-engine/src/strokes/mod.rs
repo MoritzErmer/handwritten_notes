@@ -3,6 +3,7 @@ pub mod bitmapimage;
 pub mod brushstroke;
 pub mod content;
 pub mod markdown;
+pub mod pdflinks;
 pub mod resize;
 pub mod shapestroke;
 pub mod stroke;

@@ -432,6 +432,7 @@ impl Stroke {
             image,
             rectangle,
             pdf_page: false,
+            pdf_info: None,
         }))
     }
 
