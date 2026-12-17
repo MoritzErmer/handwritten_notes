@@ -106,6 +106,16 @@
           </object>
         </child>
         <child>
+          <object class="GtkButton" id="selection_save_stamp_button">
+            <property name="tooltip_text" translatable="yes">Save Selection as Stamp</property>
+            <property name="action-name">win.selection-save-stamp</property>
+            <property name="icon-name">selection-save-stamp-symbolic</property>
+            <style>
+              <class name="flat" />
+            </style>
+          </object>
+        </child>
+        <child>
           <object class="GtkButton" id="selection_duplicate_button">
             <property name="tooltip_text" translatable="yes">Duplicate Selection</property>
             <property name="action-name">win.selection-duplicate</property>

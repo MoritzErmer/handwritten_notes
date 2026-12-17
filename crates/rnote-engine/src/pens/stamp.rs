@@ -2,16 +2,18 @@
 use super::PenBehaviour;
 use super::PenStyle;
 use super::pensconfig::StampConfig;
+use super::stamplibrary::CustomStamp;
 use crate::engine::{EngineView, EngineViewMut};
 use crate::store::chrono_comp::StrokeLayer;
 use crate::strokes::resize::ImageSizeOption;
 use crate::strokes::{Stroke, VectorImage};
-use crate::{DrawableOnDoc, WidgetFlags};
+use crate::{Drawable, DrawableOnDoc, Image, WidgetFlags};
 use p2d::bounding_volume::Aabb;
 use p2d::math::Vector2;
 use piet::RenderContext;
 use rnote_compose::eventresult::{EventPropagation, EventResult};
 use rnote_compose::penevent::{KeyboardKey, PenEvent, PenProgress};
+use rnote_compose::shapes::Rectangle;
 use std::time::Instant;
 use tracing::error;
 
@@ -25,25 +27,34 @@ enum StampState {
     Placing { start: Vector2, current: Vector2 },
 }
 
-/// The stamp pen places predefined symbols (logic gates, circuit symbols, arrows, ..) on the canvas.
+/// The stamp pen places stamps that were saved from the user's own handwriting.
 ///
 /// A click places the stamp in its configured size, a drag places it scaled to the dragged size.
 #[derive(Debug)]
 pub struct Stamp {
     state: StampState,
+    /// The stamp rendered as bitmap for the preview while placing, with the id of the stamp.
+    preview: Option<(String, Image)>,
 }
 
 impl Default for Stamp {
     fn default() -> Self {
         Self {
             state: StampState::Idle,
+            preview: None,
         }
     }
 }
 
-/// The placement of a stamp: the top left corner and the scale factor relative to the natural size.
-fn placement(config: &StampConfig, start: Vector2, current: Vector2) -> (Vector2, f64) {
-    let (w, h) = config.stamp.geometry().size;
+/// The placement of a stamp: the top left corner and the scale factor relative to the size it was saved with.
+fn placement(
+    stamp: &CustomStamp,
+    config: &StampConfig,
+    start: Vector2,
+    current: Vector2,
+) -> (Vector2, f64) {
+    let size = stamp.size();
+    let (w, h) = (size.x, size.y);
     let delta = current - start;
     if delta.length() < CLICK_THRESHOLD {
         let scale = config.scale;
@@ -73,6 +84,7 @@ impl PenBehaviour for Stamp {
 
     fn deinit(&mut self) -> WidgetFlags {
         self.state = StampState::Idle;
+        self.preview = None;
         WidgetFlags::default()
     }
 
@@ -93,7 +105,18 @@ impl PenBehaviour for Stamp {
         let mut widget_flags = WidgetFlags::default();
 
         let event_result = match (&mut self.state, event) {
+            (StampState::Idle, PenEvent::Down { .. })
+                if engine_view.config.pens_config.stamp_config.stamp.is_none() =>
+            {
+                // No stamp saved yet, nothing to place
+                EventResult {
+                    handled: true,
+                    propagate: EventPropagation::Stop,
+                    progress: PenProgress::Finished,
+                }
+            }
             (StampState::Idle, PenEvent::Down { element, .. }) => {
+                self.update_preview(&engine_view.config.pens_config.stamp_config);
                 let pos = engine_view
                     .document
                     .snap_position(element.pos, engine_view.config);
@@ -172,24 +195,42 @@ impl PenBehaviour for Stamp {
     }
 }
 
+impl Stamp {
+    /// Renders the bitmap for the preview, when the chosen stamp has changed.
+    fn update_preview(&mut self, config: &StampConfig) {
+        let Some(stamp) = config.stamp.as_ref() else {
+            self.preview = None;
+            return;
+        };
+        if self.preview.as_ref().is_some_and(|(id, _)| id == &stamp.id) {
+            return;
+        }
+        match stamp.to_svg().gen_image(PREVIEW_IMAGE_SCALE) {
+            Ok(image) => self.preview = Some((stamp.id.clone(), image)),
+            Err(e) => {
+                error!("Rendering the stamp preview failed, Err: {e:?}");
+                self.preview = None;
+            }
+        }
+    }
+}
+
+/// The resolution of the preview bitmap relative to the size the stamp was saved with.
+const PREVIEW_IMAGE_SCALE: f64 = 2.0;
+
 fn insert_stamp(engine_view: &mut EngineViewMut, start: Vector2, current: Vector2) -> WidgetFlags {
     let mut widget_flags = WidgetFlags::default();
     let config = &engine_view.config.pens_config.stamp_config;
-    let (top_left, scale) = placement(config, start, current);
-    let stroke_width = config.stroke_width;
-    let pad = stroke_width;
-    let svg = config
-        .stamp
-        .geometry()
-        .to_svg(scale, pad, config.stroke_color, stroke_width);
+    let Some(stamp) = config.stamp.as_ref() else {
+        return widget_flags;
+    };
+    let (top_left, scale) = placement(stamp, config, start, current);
+    let svg = stamp.to_svg_document(scale);
 
-    match VectorImage::from_svg_str(
-        &svg,
-        top_left - Vector2::new(pad, pad),
-        ImageSizeOption::RespectOriginalSize,
-    ) {
+    match VectorImage::from_svg_str(&svg, top_left, ImageSizeOption::RespectOriginalSize) {
         Ok(mut vectorimage) => {
             vectorimage.erasable = true;
+            vectorimage.stamp_id = Some(stamp.id.clone());
             let key = engine_view.store.insert_stroke(
                 Stroke::VectorImage(vectorimage),
                 Some(StrokeLayer::UserLayer(0)),
@@ -217,12 +258,13 @@ impl DrawableOnDoc for Stamp {
             StampState::Idle => None,
             StampState::Placing { start, current } => {
                 let config = &engine_view.config.pens_config.stamp_config;
-                let (top_left, scale) = placement(config, start, current);
-                let (w, h) = config.stamp.geometry().size;
-                let pad = config.stroke_width + 2.0;
+                let stamp = config.stamp.as_ref()?;
+                let (top_left, scale) = placement(stamp, config, start, current);
+                let size = stamp.size() * scale;
+                let pad = 2.0;
                 Some(Aabb::new(
                     top_left - Vector2::new(pad, pad),
-                    top_left + Vector2::new(w * scale + pad, h * scale + pad),
+                    top_left + size + Vector2::new(pad, pad),
                 ))
             }
         }
@@ -236,18 +278,26 @@ impl DrawableOnDoc for Stamp {
         let StampState::Placing { start, current } = self.state else {
             return Ok(());
         };
-        cx.save().map_err(|e| anyhow::anyhow!("{e:?}"))?;
         let config = &engine_view.config.pens_config.stamp_config;
-        let (top_left, scale) = placement(config, start, current);
-        let mut color = config.stroke_color;
-        color.a *= 0.6;
-        let transform =
-            kurbo::Affine::translate((top_left.x, top_left.y)) * kurbo::Affine::scale(scale);
-        config
-            .stamp
-            .geometry()
-            .draw(cx, transform, color, config.stroke_width);
-        cx.restore().map_err(|e| anyhow::anyhow!("{e:?}"))?;
+        let Some(stamp) = config.stamp.as_ref() else {
+            return Ok(());
+        };
+        let (top_left, scale) = placement(stamp, config, start, current);
+        let size = stamp.size() * scale;
+        let rect = kurbo::Rect::new(
+            top_left.x,
+            top_left.y,
+            top_left.x + size.x,
+            top_left.y + size.y,
+        );
+        if let Some((_, image)) = self.preview.as_ref() {
+            let mut image = image.clone();
+            image.rectangle = Rectangle::from_half_extents(top_left + size * 0.5, size * 0.5);
+            image.draw(cx, engine_view.camera.image_scale())?;
+        }
+        // A thin frame shows where the stamp goes
+        let zoom = engine_view.camera.total_zoom();
+        cx.stroke(rect, &piet::Color::rgba(0.2, 0.45, 0.9, 0.8), 1.0 / zoom);
         Ok(())
     }
 }

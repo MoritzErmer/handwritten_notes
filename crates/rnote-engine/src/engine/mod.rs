@@ -7,6 +7,7 @@ pub mod pages;
 pub mod pdflinks;
 pub mod rendering;
 pub mod snapshot;
+pub mod stamps;
 pub mod strokecontent;
 pub mod visual_debug;
 

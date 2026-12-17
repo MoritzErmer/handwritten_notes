@@ -243,6 +243,8 @@ rnote_ui_gresources_icons_files = files(
     'icons/scalable/actions/selection-deselect-all-symbolic.svg',
     'icons/scalable/actions/selection-duplicate-symbolic.svg',
     'icons/scalable/actions/selection-straighten-symbolic.svg',
+    'icons/scalable/actions/selection-save-stamp-symbolic.svg',
+    'icons/scalable/actions/stamp-usages-symbolic.svg',
     'icons/scalable/actions/selection-invert-color-symbolic.svg',
     'icons/scalable/actions/selection-resize-lock-aspectratio-symbolic.svg',
     'icons/scalable/actions/selection-select-all-symbolic.svg',

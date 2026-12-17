@@ -12,7 +12,7 @@ pub mod shaper;
 pub(crate) mod shaperecognition;
 pub mod shortcuts;
 pub mod stamp;
-pub mod stampcatalog;
+pub mod stamplibrary;
 pub mod tools;
 pub mod typewriter;
 

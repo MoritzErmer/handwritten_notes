@@ -1,5 +1,6 @@
 // Imports
 use crate::RnAppWindow;
+use gettextrs::gettext;
 use gtk4::{
     Box, Button, CompositeTemplate, EventControllerLegacy, TemplateChild, ToggleButton, Widget,
     glib::{self, clone},
@@ -254,6 +255,21 @@ impl RnPenPicker {
             move |stamp_toggle| {
                 if stamp_toggle.is_active() {
                     appwindow.set_pen_style_with_lock(PenStyle::Stamp);
+                    let no_stamp = appwindow
+                        .engine_config()
+                        .read()
+                        .pens_config
+                        .stamp_config
+                        .stamp
+                        .is_none();
+                    if no_stamp {
+                        appwindow.overlays().dispatch_toast_text(
+                            &gettext(
+                                "No stamp yet: select your handwriting and tap “Save Selection as Stamp”",
+                            ),
+                            crate::overlays::TEXT_TOAST_TIMEOUT_DEFAULT,
+                        );
+                    }
                 }
             }
         ));

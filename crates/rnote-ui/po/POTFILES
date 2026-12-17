@@ -49,6 +49,7 @@ crates/rnote-ui/src/penssidebar/stamppage.rs
 crates/rnote-ui/src/settingspanel/mod.rs
 crates/rnote-ui/src/calculator/mod.rs
 crates/rnote-ui/src/pageoverview.rs
+crates/rnote-ui/src/stamps.rs
 crates/rnote-ui/src/settingspanel/penshortcutmodels.rs
 crates/rnote-ui/src/workspacebrowser/filerow/actions/duplicate.rs
 crates/rnote-ui/src/workspacebrowser/filerow/actions/open_in_default_app.rs
@@ -60,3 +61,4 @@ crates/rnote-ui/src/workspacebrowser/mod.rs
 crates/rnote-ui/src/workspacebrowser/widgethelper.rs
 crates/rnote-ui/src/overlays.rs
 crates/rnote-ui/src/utils.rs
+crates/rnote-ui/src/penpicker.rs

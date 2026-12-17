@@ -50,6 +50,9 @@ pub struct VectorImage {
         skip_serializing_if = "std::ops::Not::not"
     )]
     pub pdf_page: bool,
+    /// The id of the stamp this image was placed with, if it is a stamp.
+    #[serde(rename = "stamp_id", default, skip_serializing_if = "Option::is_none")]
+    pub stamp_id: Option<String>,
     /// Links and table of contents of an imported PDF page.
     #[serde(rename = "pdf_info", default, skip_serializing_if = "Option::is_none")]
     pub pdf_info: Option<Box<PdfPageInfo>>,
@@ -63,6 +66,7 @@ impl Default for VectorImage {
             rectangle: Rectangle::default(),
             erasable: false,
             pdf_page: false,
+            stamp_id: None,
             pdf_info: None,
         }
     }
@@ -252,6 +256,7 @@ impl VectorImage {
             rectangle,
             erasable: false,
             pdf_page: false,
+            stamp_id: None,
             pdf_info: None,
         })
     }

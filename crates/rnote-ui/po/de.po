@@ -3747,3 +3747,63 @@ msgstr "Seite nach oben verschieben"
 
 msgid "Move Page Down"
 msgstr "Seite nach unten verschieben"
+
+msgid "My Stamps"
+msgstr "Meine Stempel"
+
+msgid "Save Selection as Stamp"
+msgstr "Auswahl als Stempel speichern"
+
+msgid "Where Stamps Are Used"
+msgstr "Wo Stempel stehen"
+
+msgid "No stamps yet. Write something, select it with the selector and tap “Save Selection as Stamp”."
+msgstr "Noch keine Stempel. Schreibe etwas, markiere es mit dem Auswahlwerkzeug und tippe auf „Auswahl als Stempel speichern“."
+
+msgid "Hold a stamp to delete it"
+msgstr "Stempel gedrückt halten, um ihn zu löschen"
+
+msgid "Delete Stamp"
+msgstr "Stempel löschen"
+
+msgid "Searching…"
+msgstr "Suche läuft …"
+
+msgid "No stamps found in the open notes and in “{}”"
+msgstr "Keine Stempel in den offenen Notizen und in „{}“ gefunden"
+
+msgid "No stamps found in the open notes"
+msgstr "Keine Stempel in den offenen Notizen gefunden"
+
+msgid "One place"
+msgstr "Eine Fundstelle"
+
+msgid "{} places"
+msgstr "{} Fundstellen"
+
+msgid "No stamp chosen yet"
+msgstr "Noch kein Stempel gewählt"
+
+msgid "Stamp {}"
+msgstr "Stempel {}"
+
+msgid "Select the handwriting for the stamp first"
+msgstr "Zuerst die Handschrift für den Stempel auswählen"
+
+msgid "Saved as “{}”. Place it with the stamp tool."
+msgstr "Als „{}“ gespeichert. Mit dem Stempel-Werkzeug setzen."
+
+msgid "The selection is empty"
+msgstr "Die Auswahl ist leer"
+
+msgid "Saving the stamp failed"
+msgstr "Speichern des Stempels fehlgeschlagen"
+
+msgid "No stamp yet: select your handwriting and tap “Save Selection as Stamp”"
+msgstr "Noch kein Stempel: Handschrift markieren und „Auswahl als Stempel speichern“ tippen"
+
+msgid "All"
+msgstr "Alle"
+
+msgid "Page {}"
+msgstr "Seite {}"
