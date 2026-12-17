@@ -1,4 +1,5 @@
 // Imports
+use super::pdflinks::{PdfPageInfo, extract_pdf_page_infos};
 use super::resize::{ImageSizeOption, calculate_resize_ratio};
 use super::{Content, Stroke};
 use crate::Drawable;
@@ -39,6 +40,9 @@ pub struct BitmapImage {
         skip_serializing_if = "std::ops::Not::not"
     )]
     pub pdf_page: bool,
+    /// Links and table of contents of an imported PDF page.
+    #[serde(rename = "pdf_info", default, skip_serializing_if = "Option::is_none")]
+    pub pdf_info: Option<Box<PdfPageInfo>>,
 }
 
 impl Default for BitmapImage {
@@ -47,6 +51,7 @@ impl Default for BitmapImage {
             image: Image::default(),
             rectangle: Rectangle::default(),
             pdf_page: false,
+            pdf_info: None,
         }
     }
 }
@@ -136,6 +141,7 @@ impl BitmapImage {
             image,
             rectangle,
             pdf_page: false,
+            pdf_info: None,
         })
     }
 
@@ -191,6 +197,7 @@ impl BitmapImage {
         let x = insert_pos[0];
         let mut y = insert_pos[1];
         let render_cache = hayro::RenderCache::new();
+        let mut infos = extract_pdf_page_infos(&pdf, page_range.clone()).into_iter();
 
         // TODO: investigate if this can be parallelized with rayon's `par_iter()`
         let pngs = page_range
@@ -248,15 +255,16 @@ impl BitmapImage {
                     }
                 };
 
-                Ok((png_data, image_pos, image_size))
+                Ok((png_data, image_pos, image_size, infos.next()))
             })
-            .collect::<anyhow::Result<Vec<(Vec<u8>, Vector2, Vector2)>>>()?;
+            .collect::<anyhow::Result<Vec<(Vec<u8>, Vector2, Vector2, Option<PdfPageInfo>)>>>()?;
 
         pngs.into_par_iter()
-            .map(|(png_data, pos, size)| {
+            .map(|(png_data, pos, size, info)| {
                 Self::from_image_bytes(&png_data, pos, ImageSizeOption::ImposeSize(size)).map(
                     |mut image| {
                         image.pdf_page = true;
+                        image.pdf_info = info.map(Box::new);
                         image
                     },
                 )

@@ -47,6 +47,7 @@ mod imp {
         pub(crate) canvas_alt_shift_drag_gesture: GestureDrag,
         pub(crate) touch_two_finger_long_press_gesture: GestureLongPress,
         pub(crate) touch_long_press_gesture: GestureLongPress,
+        pub(crate) touch_link_tap_gesture: GestureClick,
 
         #[template_child]
         pub(crate) scroller: TemplateChild<ScrolledWindow>,
@@ -127,6 +128,12 @@ mod imp {
                 .touch_only(true)
                 .build();
 
+            // Tapping a link on a PDF page with the finger, when touch drawing is off.
+            let touch_link_tap_gesture = GestureClick::builder()
+                .name("touch_link_tap_gesture")
+                .touch_only(true)
+                .build();
+
             Self {
                 connections: RefCell::new(Connections::default()),
                 canvas_touch_drawing_handler: RefCell::new(None),
@@ -146,6 +153,7 @@ mod imp {
                 canvas_alt_shift_drag_gesture,
                 touch_two_finger_long_press_gesture,
                 touch_long_press_gesture,
+                touch_link_tap_gesture,
 
                 scroller: TemplateChild::<ScrolledWindow>::default(),
                 canvas: TemplateChild::<RnCanvas>::default(),
@@ -195,6 +203,8 @@ mod imp {
                 .add_controller(self.touch_two_finger_long_press_gesture.clone());
             self.canvas
                 .add_controller(self.touch_long_press_gesture.clone());
+            self.canvas
+                .add_controller(self.touch_link_tap_gesture.clone());
 
             // group
             self.touch_two_finger_long_press_gesture
@@ -835,6 +845,33 @@ mod imp {
                                 .emit_handle_widget_flags(widget_flags);
                         }
                     ));
+            }
+
+            {
+                // Follow links on PDF pages
+                self.touch_link_tap_gesture.connect_released(clone!(
+                    #[weak(rename_to=canvaswrapper)]
+                    obj,
+                    move |gesture, n_press, x, y| {
+                        let canvas = canvaswrapper.canvas();
+                        // With touch drawing, touch goes through the pen input, which handles links itself.
+                        if n_press != 1 || canvas.touch_drawing() {
+                            return;
+                        }
+                        let doc_pos = canvas
+                            .engine_ref()
+                            .camera
+                            .transform()
+                            .inverse()
+                            .transform_point2(Vector2::new(x, y));
+                        let action = canvas.engine_ref().pdf_link_at(doc_pos);
+                        if let Some(action) = action {
+                            gesture.set_state(EventSequenceState::Claimed);
+                            let widget_flags = crate::canvas::follow_pdf_link(&canvas, action);
+                            canvas.emit_handle_widget_flags(widget_flags);
+                        }
+                    }
+                ));
             }
 
             {
