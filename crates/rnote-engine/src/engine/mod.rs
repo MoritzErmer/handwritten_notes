@@ -4,6 +4,7 @@ pub mod config;
 pub mod export;
 pub mod import;
 pub mod pages;
+pub mod pdflinks;
 pub mod rendering;
 pub mod snapshot;
 pub mod strokecontent;
@@ -16,6 +17,7 @@ pub use config::EngineConfigShared;
 pub use export::ExportPrefs;
 pub use import::ImportPrefs;
 pub use pages::DocPage;
+pub use pdflinks::{PdfLinkAction, PdfOutline, PdfOutlineItem};
 pub use snapshot::EngineSnapshot;
 pub use strokecontent::{LayeredStroke, StrokeContent};
 
