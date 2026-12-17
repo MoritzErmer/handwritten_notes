@@ -519,6 +519,12 @@ calculator .calc-hist-result {
     outline-offset: -2px;
 }
 
+/* Dokument, in das eine gezogene Auswahl beim Loslassen verschoben wird */
+.selection-drop-target {
+    outline: 4px solid @accent_color;
+    outline-offset: -4px;
+}
+
 /* Seitenübersicht */
 pageoverview .page-list {
   background: none;

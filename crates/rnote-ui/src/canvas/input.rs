@@ -1,5 +1,6 @@
 // Imports
 use super::RnCanvas;
+use crate::{RnAppWindow, RnCanvasWrapper};
 use gtk4::{Native, gdk, glib, graphene, prelude::*};
 use p2d::math::Vector2;
 use rnote_compose::penevent::{KeyboardKey, ModifierKey, PenEvent, PenState, ShortcutKey};
@@ -9,6 +10,8 @@ use rnote_engine::ext::EventPropagationExt;
 use rnote_engine::ext::GraphenePointExt;
 use rnote_engine::pens::PenMode;
 use rnote_engine::pens::penholder::BacklogPolicy;
+use rnote_engine::strokes::resize::ImageSizeOption;
+use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
 use std::time::{Duration, Instant};
 use tracing::trace;
@@ -30,6 +33,119 @@ thread_local! {
 /// The most recently detected stylus input.
 pub(crate) fn last_detected_pen_input() -> Option<DetectedPenInput> {
     LAST_PEN_INPUT.with(|c| c.get())
+}
+
+thread_local! {
+    /// The canvas in the other half of the split view that a dragged selection is currently over.
+    static SELECTION_DROP_TARGET: RefCell<Option<RnCanvas>> = const { RefCell::new(None) };
+    /// The last pen position (document coordinates of the dragging canvas) while dragging a selection.
+    static SELECTION_DRAG_POS: Cell<Option<Vector2>> = const { Cell::new(None) };
+}
+
+/// A canvas in the other half of the split view that a selection can be dropped on.
+struct SelectionDropTarget {
+    canvas: RnCanvas,
+    /// The pointer position in the target canvas widget coordinates.
+    widget_pos: Vector2,
+    /// Whether the target is in the right half of the split view.
+    is_split: bool,
+}
+
+/// Find the canvas in the other half of the split view, when the event is located above it.
+fn selection_drop_target(canvas: &RnCanvas, event: &gdk::Event) -> Option<SelectionDropTarget> {
+    let appwindow = canvas.root()?.downcast::<RnAppWindow>().ok()?;
+    let overlays = appwindow.overlays();
+    if !overlays.split_shown() {
+        return None;
+    }
+    let native = Native::for_surface(&event.surface()?)?;
+    let (surface_trans_x, surface_trans_y) = native.surface_transform();
+    let (x, y) = event.position()?;
+    let point = graphene::Point::new((x - surface_trans_x) as f32, (y - surface_trans_y) as f32);
+
+    // As long as the pen is above the own document, it is a regular move.
+    let above_own_canvas = native
+        .compute_point(canvas, &point)
+        .is_some_and(|p| canvas.contains(p.x() as f64, p.y() as f64));
+    if above_own_canvas {
+        return None;
+    }
+    for (i, tabview) in overlays.tabviews().iter().enumerate() {
+        let Some(page) = tabview.selected_page() else {
+            continue;
+        };
+        let Ok(wrapper) = page.child().downcast::<RnCanvasWrapper>() else {
+            continue;
+        };
+        let target = wrapper.canvas();
+        if target == *canvas {
+            continue;
+        }
+        let Some(p) = native.compute_point(&target, &point) else {
+            continue;
+        };
+        if target.contains(p.x() as f64, p.y() as f64) {
+            return Some(SelectionDropTarget {
+                canvas: target,
+                widget_pos: p.to_p2d_vec(),
+                is_split: i == 1,
+            });
+        }
+    }
+    None
+}
+
+/// Highlight the canvas that a dragged selection would be dropped on.
+fn set_selection_drop_highlight(target: Option<&RnCanvas>) {
+    SELECTION_DROP_TARGET.with(|current| {
+        let mut current = current.borrow_mut();
+        if current.as_ref() == target {
+            return;
+        }
+        if let Some(old) = current.take() {
+            old.remove_css_class("selection-drop-target");
+        }
+        if let Some(target) = target {
+            target.add_css_class("selection-drop-target");
+            *current = Some(target.clone());
+        }
+    });
+}
+
+/// Move the selection of `source` into the document of the other half of the split view.
+fn move_selection_to_other_document(source: &RnCanvas, target: SelectionDropTarget) {
+    let Some((content, bounds, widget_flags)) = source.engine_mut().take_selection() else {
+        return;
+    };
+    source.emit_handle_widget_flags(widget_flags);
+
+    // Keep the spot where the selection was grabbed under the pen.
+    let grab_offset = SELECTION_DRAG_POS
+        .with(|p| p.get())
+        .map(|pos| (pos - bounds.mins).clamp(Vector2::ZERO, bounds.extents()))
+        .unwrap_or(bounds.extents() * 0.5);
+
+    if let Some(appwindow) = source.root().and_then(|r| r.downcast::<RnAppWindow>().ok()) {
+        appwindow
+            .overlays()
+            .set_split_active(target.is_split, &appwindow);
+    }
+
+    let target_canvas = target.canvas;
+    let pos = target_canvas
+        .engine_ref()
+        .camera
+        .transform()
+        .inverse()
+        .transform_point2(target.widget_pos)
+        - grab_offset;
+    let widget_flags = target_canvas.engine_mut().insert_stroke_content(
+        content,
+        pos,
+        ImageSizeOption::RespectOriginalSize,
+    );
+    target_canvas.emit_handle_widget_flags(widget_flags);
+    target_canvas.grab_focus();
 }
 
 fn record_pen_input(input: DetectedPenInput) {
@@ -209,6 +325,21 @@ pub(crate) fn handle_pointer_controller_event(
         _ => {}
     };
 
+    // Dragging a selection into the other half of the split view moves it into that document.
+    let dragging_selection =
+        handle_pen_event && canvas.engine_ref().penholder.is_dragging_selection();
+    let drop_target = if dragging_selection {
+        selection_drop_target(canvas, event)
+    } else {
+        None
+    };
+    set_selection_drop_highlight(drop_target.as_ref().map(|t| &t.canvas));
+    if drop_target.is_some() && pen_state != PenState::Up {
+        // Above the other document the selection waits at the edge of its own document.
+        canvas.emit_handle_widget_flags(widget_flags);
+        return (glib::Propagation::Stop, pen_state, stylus_active);
+    }
+
     if handle_pen_event {
         let Some(elements) = retrieve_pointer_elements(canvas, now, event, backlog_policy) else {
             return (glib::Propagation::Proceed, pen_state, stylus_active);
@@ -263,6 +394,8 @@ pub(crate) fn handle_pointer_controller_event(
                 PenState::Down => {
                     canvas.grab_focus();
                     canvas.enable_drawing_cursor(true);
+                    let drag_pos = dragging_selection.then_some(element.pos);
+                    SELECTION_DRAG_POS.with(|p| p.set(drag_pos));
 
                     let (ep, wf) = canvas.engine_mut().handle_pen_event(
                         PenEvent::Down {
@@ -280,6 +413,15 @@ pub(crate) fn handle_pointer_controller_event(
     }
 
     canvas.emit_handle_widget_flags(widget_flags);
+
+    if let Some(target) = drop_target {
+        // The selection was released above the other document.
+        set_selection_drop_highlight(None);
+        move_selection_to_other_document(canvas, target);
+        SELECTION_DRAG_POS.with(|p| p.set(None));
+        propagation = glib::Propagation::Stop;
+    }
+
     (propagation, pen_state, stylus_active)
 }
 
