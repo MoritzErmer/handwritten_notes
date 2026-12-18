@@ -13,6 +13,9 @@ wie Claude Code:
   baut und das Release veröffentlicht; alle Timer teilen sich die Sperre `~/.glas-build/machine.lock`.
   Derzeit baut der Pi die Android-App (Custom-Launcher, jeder Push auf `main`) und Glasdesktop
   (Windows-Desktop, jeder Merge auf den Default-Branch).
+- Ist der Pi nicht erreichbar, wird stattdessen lokal auf Moritz' Windows-Laptop gebaut und
+  veröffentlicht, ebenfalls ohne GitHub Actions (für Glasdesktop gibt es dafür
+  `scripts/local-release-setup.ps1` und `scripts/local-release.mjs` im Repo Windows-Desktop).
 - Workflows unter `.github/workflows/` starten nur mit `workflow_dispatch` (von Hand), nie mit `push`,
   `pull_request`, `schedule` oder ähnlichen Auslösern. Neue Workflows nur so anlegen.
 - Grüne GitHub-Checks sind kein Merge-Kriterium mehr: vor Push oder Merge lokal bauen und testen.
