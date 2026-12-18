@@ -11,7 +11,7 @@ use gtk4::{gdk, gio, glib, prelude::*};
 use p2d::math::Vector2;
 use rnote_engine::Image;
 use rnote_engine::engine::{EngineSnapshot, StrokeContent};
-use rnote_engine::pens::stamplibrary::{CustomStamp, StampUsage};
+use rnote_engine::pens::stamplibrary::{CustomStamp, StampLibrary, StampUsage};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -29,71 +29,82 @@ const SCAN_MAX_FILES: usize = 500;
 type FileUsages = Vec<(StampUsage, Option<Image>)>;
 
 thread_local! {
-    static LIBRARY: RefCell<Option<Vec<CustomStamp>>> = const { RefCell::new(None) };
+    static LIBRARY: RefCell<Option<StampLibrary>> = const { RefCell::new(None) };
     /// Bereits durchsuchte Dateien, nach Pfad und Änderungszeit, damit erneutes Suchen schnell geht.
     static SCAN_CACHE: RefCell<HashMap<PathBuf, (SystemTime, FileUsages)>> =
         RefCell::new(HashMap::new());
 }
 
-fn library_file() -> PathBuf {
-    glib::user_data_dir()
-        .join(config::APP_NAME)
-        .join("stamps.json")
+fn data_dir() -> PathBuf {
+    glib::user_data_dir().join(config::APP_NAME)
 }
 
-fn load_library_from_disk() -> Vec<CustomStamp> {
-    let path = library_file();
-    match std::fs::read(&path) {
+fn library_file() -> PathBuf {
+    data_dir().join("stamps.json")
+}
+
+fn folders_file() -> PathBuf {
+    data_dir().join("stamp_folders.json")
+}
+
+fn read_json<T: serde::de::DeserializeOwned + Default>(path: &Path) -> T {
+    match std::fs::read(path) {
         Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or_else(|e| {
-            error!(
-                "Reading the stamps from '{}' failed, Err: {e:?}",
-                path.display()
-            );
-            vec![]
+            error!("Reading '{}' failed, Err: {e:?}", path.display());
+            T::default()
         }),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => vec![],
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => T::default(),
         Err(e) => {
-            error!(
-                "Reading the stamps from '{}' failed, Err: {e:?}",
-                path.display()
-            );
-            vec![]
+            error!("Reading '{}' failed, Err: {e:?}", path.display());
+            T::default()
         }
     }
 }
 
-fn save_library_to_disk(stamps: &[CustomStamp]) -> anyhow::Result<()> {
-    let path = library_file();
+fn write_json<T: serde::Serialize + ?Sized>(path: &Path, value: &T) -> anyhow::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
     let tmp = path.with_extension("json.tmp");
-    std::fs::write(&tmp, serde_json::to_vec(stamps)?)?;
-    std::fs::rename(&tmp, &path)?;
+    std::fs::write(&tmp, serde_json::to_vec(value)?)?;
+    std::fs::rename(&tmp, path)?;
     Ok(())
+}
+
+fn load_library_from_disk() -> StampLibrary {
+    StampLibrary::new(read_json(&library_file()), read_json(&folders_file()))
+}
+
+fn save_library_to_disk(lib: &StampLibrary) -> anyhow::Result<()> {
+    write_json(&library_file(), &lib.stamps)?;
+    write_json(&folders_file(), &lib.folders)?;
+    Ok(())
+}
+
+/// Die ganze Sammlung: alle Stempel und Ordner.
+pub(crate) fn stamp_library() -> StampLibrary {
+    LIBRARY.with_borrow_mut(|lib| lib.get_or_insert_with(load_library_from_disk).clone())
 }
 
 /// Alle gespeicherten Stempel, in der Reihenfolge, in der sie gespeichert wurden.
 pub(crate) fn library() -> Vec<CustomStamp> {
-    LIBRARY.with_borrow_mut(|lib| lib.get_or_insert_with(load_library_from_disk).clone())
+    stamp_library().stamps
 }
 
-fn modify_library(f: impl FnOnce(&mut Vec<CustomStamp>)) {
+/// Ändert die Sammlung und speichert sie.
+pub(crate) fn modify_library<R>(f: impl FnOnce(&mut StampLibrary) -> R) -> R {
     LIBRARY.with_borrow_mut(|lib| {
-        let stamps = lib.get_or_insert_with(load_library_from_disk);
-        f(stamps);
-        if let Err(e) = save_library_to_disk(stamps) {
+        let lib = lib.get_or_insert_with(load_library_from_disk);
+        let res = f(lib);
+        if let Err(e) = save_library_to_disk(lib) {
             error!("Saving the stamps failed, Err: {e:?}");
         }
-    });
+        res
+    })
 }
 
 pub(crate) fn add_stamp(stamp: CustomStamp) {
-    modify_library(|stamps| stamps.push(stamp));
-}
-
-pub(crate) fn remove_stamp(id: &str) {
-    modify_library(|stamps| stamps.retain(|s| s.id != id));
+    modify_library(|lib| lib.add_stamp(stamp));
 }
 
 /// Ein Name für einen neuen Stempel, der noch nicht vergeben ist.
@@ -123,9 +134,12 @@ pub(crate) fn save_selection_as_stamp(appwindow: &RnAppWindow) {
     }
     let id = uuid::Uuid::new_v4().simple().to_string();
     let name = next_stamp_name();
+    let stamp_page = appwindow.overlays().penssidebar().stamp_page();
     let result = canvas.engine_ref().selection_to_stamp(id, name);
     match result {
-        Ok(Some(stamp)) => {
+        Ok(Some(mut stamp)) => {
+            // in den Ordner, der gerade in „Meine Stempel“ offen ist
+            stamp.folder = stamp_page.current_folder().unwrap_or_default();
             add_stamp(stamp.clone());
             appwindow
                 .engine_config()
@@ -133,7 +147,6 @@ pub(crate) fn save_selection_as_stamp(appwindow: &RnAppWindow) {
                 .pens_config
                 .stamp_config
                 .stamp = Some(stamp.clone());
-            let stamp_page = appwindow.overlays().penssidebar().stamp_page();
             stamp_page.refresh_library(appwindow);
             stamp_page.refresh_ui(appwindow);
             appwindow.overlays().dispatch_toast_text(
@@ -154,6 +167,65 @@ pub(crate) fn save_selection_as_stamp(appwindow: &RnAppWindow) {
                 .dispatch_toast_error(&gettext("Saving the stamp failed"));
         }
     }
+}
+
+/// Ersetzt das Aussehen eines Stempels durch die Auswahl im aktiven Dokument. Name, Ordner und die Verknüpfung zu den
+/// schon gesetzten Stempeln bleiben erhalten.
+pub(crate) fn replace_stamp_with_selection(appwindow: &RnAppWindow, id: &str) {
+    let Some(canvas) = appwindow.active_tab_canvas() else {
+        return;
+    };
+    if canvas.engine_ref().nothing_selected() {
+        appwindow.overlays().dispatch_toast_text(
+            &gettext("Select the new handwriting for the stamp first"),
+            crate::overlays::TEXT_TOAST_TIMEOUT_DEFAULT,
+        );
+        return;
+    }
+    match canvas
+        .engine_ref()
+        .selection_to_stamp(id.to_string(), String::new())
+    {
+        Ok(Some(content)) => {
+            modify_library(|lib| lib.replace_stamp_content(id, &content));
+            sync_chosen_stamp(appwindow);
+            appwindow.overlays().dispatch_toast_text(
+                &gettext("Stamp replaced. Stamps already placed keep their old look."),
+                crate::overlays::TEXT_TOAST_TIMEOUT_DEFAULT,
+            );
+        }
+        Ok(None) => {
+            appwindow.overlays().dispatch_toast_text(
+                &gettext("The selection is empty"),
+                crate::overlays::TEXT_TOAST_TIMEOUT_DEFAULT,
+            );
+        }
+        Err(e) => {
+            error!("Replacing the stamp with the selection failed, Err: {e:?}");
+            appwindow
+                .overlays()
+                .dispatch_toast_error(&gettext("Replacing the stamp failed"));
+        }
+    }
+}
+
+/// Gleicht den gewählten Stempel des Werkzeugs mit der Sammlung ab: nach Umbenennen oder Ersetzen gilt die neue Fassung,
+/// nach dem Löschen wird der zuletzt gespeicherte Stempel gewählt.
+pub(crate) fn sync_chosen_stamp(appwindow: &RnAppWindow) {
+    let lib = stamp_library();
+    {
+        let mut config = appwindow.engine_config().write();
+        let stamp_config = &mut config.pens_config.stamp_config;
+        if let Some(chosen) = stamp_config.stamp.as_ref() {
+            stamp_config.stamp = lib
+                .stamp(&chosen.id)
+                .cloned()
+                .or_else(|| lib.stamps.last().cloned());
+        }
+    }
+    let stamp_page = appwindow.overlays().penssidebar().stamp_page();
+    stamp_page.refresh_library(appwindow);
+    stamp_page.refresh_ui(appwindow);
 }
 
 /// Zeichnet die Umgebung einer Fundstelle klein. Läuft in einem Hintergrund-Thread.
