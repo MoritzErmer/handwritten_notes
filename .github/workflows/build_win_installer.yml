@@ -6,12 +6,9 @@ name: Build Windows Installer
 # GitHub release, which the installed app's updater picks up.
 # Pushes to development branches (claude/**) only build the installer as a
 # workflow artifact, to check that it builds.
+# Only started by hand: builds and releases happen locally (see CLAUDE.md).
 "on":
   workflow_dispatch:
-  push:
-    branches:
-      - "main"
-      - "claude/**"
 
 concurrency:
   group: win-installer-${{ github.ref }}

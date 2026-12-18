@@ -2,11 +2,9 @@
 
 name: 'Test Report'
 
+# Only started by hand (see CLAUDE.md).
 "on":
-  workflow_run:
-    workflows: ['CI']
-    types:
-      - completed
+  workflow_dispatch:
 
 permissions:
   contents: read
