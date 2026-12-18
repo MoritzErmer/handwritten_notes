@@ -2,12 +2,8 @@
 
 name: CI
 
+# Only started by hand: build and test locally before pushing (see CLAUDE.md).
 "on":
-  push:
-    branches:
-      - main
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
   workflow_call:
 
