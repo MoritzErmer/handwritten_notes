@@ -1,0 +1,14 @@
+{
+  "extraKnownMarketplaces": {
+    "moritz-tools": {
+      "source": {
+        "source": "github",
+        "repo": "MoritzErmer/claude_booster"
+      },
+      "autoUpdate": true
+    }
+  },
+  "enabledPlugins": {
+    "booster@moritz-tools": true
+  }
+}
