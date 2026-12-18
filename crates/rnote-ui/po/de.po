@@ -3807,3 +3807,60 @@ msgstr "Alle"
 
 msgid "Page {}"
 msgstr "Seite {}"
+
+msgid "All Stamps"
+msgstr "Alle Stempel"
+
+msgid "Hold a stamp or folder to rename, move or delete it"
+msgstr "Stempel oder Ordner gedrückt halten zum Umbenennen, Verschieben oder Löschen"
+
+msgid "This folder is empty. Select handwriting and tap “Save Selection as Stamp” to save a stamp here, or move stamps here."
+msgstr "Dieser Ordner ist leer. Markiere Handschrift und tippe auf „Auswahl als Stempel speichern“, um hier einen Stempel zu speichern, oder verschiebe Stempel hierher."
+
+msgid "Delete Folder"
+msgstr "Ordner löschen"
+
+msgid "Out of the Folder"
+msgstr "Aus dem Ordner nehmen"
+
+msgid "Move to Folder"
+msgstr "In Ordner verschieben"
+
+msgid "New Folder…"
+msgstr "Neuer Ordner …"
+
+msgid "Replace with Selection"
+msgstr "Durch Auswahl ersetzen"
+
+msgid "Create"
+msgstr "Anlegen"
+
+msgid "Rename Folder"
+msgstr "Ordner umbenennen"
+
+msgid "The folder contains one stamp."
+msgstr "Im Ordner liegt ein Stempel."
+
+msgid "The folder contains {} stamps."
+msgstr "Im Ordner liegen {} Stempel."
+
+msgid "Delete “{}”?"
+msgstr "„{}“ löschen?"
+
+msgid "Keep Stamps"
+msgstr "Stempel behalten"
+
+msgid "Delete Stamps Too"
+msgstr "Stempel mitlöschen"
+
+msgid "Rename Stamp"
+msgstr "Stempel umbenennen"
+
+msgid "Select the new handwriting for the stamp first"
+msgstr "Zuerst die neue Handschrift für den Stempel auswählen"
+
+msgid "Stamp replaced. Stamps already placed keep their old look."
+msgstr "Stempel ersetzt. Schon gesetzte Stempel behalten ihr altes Aussehen."
+
+msgid "Replacing the stamp failed"
+msgstr "Ersetzen des Stempels fehlgeschlagen"

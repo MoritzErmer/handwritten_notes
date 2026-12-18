@@ -44,6 +44,7 @@ impl Engine {
             svg: svg_data,
             width: size.x,
             height: size.y,
+            ..Default::default()
         }))
     }
 
