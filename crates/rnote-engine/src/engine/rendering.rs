@@ -215,6 +215,7 @@ impl Engine {
         }
 
         self.draw_pdf_page_borders_to_gtk_snapshot(snapshot, &non_highlighter_keys);
+        self.draw_search_highlights_to_gtk_snapshot(snapshot, viewport);
 
         // pop clip
         snapshot.pop();
@@ -391,6 +392,47 @@ impl Engine {
                 graphene::Size::zero(),
             );
             snapshot.append_border(&rounded_rect, &[border_width; 4], &[color; 4]);
+        }
+    }
+
+    /// Mark the search hits with a translucent color, the current one stronger and with a frame.
+    #[cfg(feature = "ui")]
+    fn draw_search_highlights_to_gtk_snapshot(
+        &self,
+        snapshot: &gtk4::Snapshot,
+        viewport: p2d::bounding_volume::Aabb,
+    ) {
+        use crate::ext::GrapheneRectExt;
+        use gtk4::{gdk, graphene, gsk, prelude::*};
+        use p2d::bounding_volume::BoundingVolume;
+
+        let highlights = &self.search_highlights;
+        if highlights.hits.is_empty() {
+            return;
+        }
+        let pad = 3.0;
+        let fill = gdk::RGBA::new(1.0, 0.82, 0.0, 0.28);
+        let current_fill = gdk::RGBA::new(1.0, 0.6, 0.0, 0.38);
+        let border = gdk::RGBA::new(0.95, 0.45, 0.0, 0.9);
+        let border_width = (2.0 / self.camera.total_zoom()) as f32;
+        for (i, hit) in highlights.hits.iter().enumerate() {
+            let rect = hit.loosened(pad);
+            if !rect.intersects(&viewport) {
+                continue;
+            }
+            let current = highlights.current == Some(i);
+            let rect = graphene::Rect::from_p2d_aabb(rect);
+            snapshot.append_color(if current { &current_fill } else { &fill }, &rect);
+            if current {
+                let rounded_rect = gsk::RoundedRect::new(
+                    rect,
+                    graphene::Size::zero(),
+                    graphene::Size::zero(),
+                    graphene::Size::zero(),
+                    graphene::Size::zero(),
+                );
+                snapshot.append_border(&rounded_rect, &[border_width; 4], &[border; 4]);
+            }
         }
     }
 

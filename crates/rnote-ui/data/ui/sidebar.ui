@@ -95,6 +95,17 @@
                     </property>
                   </object>
                 </child>
+                <!-- search page -->
+                <child>
+                  <object class="AdwViewStackPage">
+                    <property name="name">search_page</property>
+                    <property name="title" translatable="yes">Search</property>
+                    <property name="icon-name">search-symbolic</property>
+                    <property name="child">
+                      <object class="RnSearchPanel" id="search_panel"></object>
+                    </property>
+                  </object>
+                </child>
                 <!-- calculator page -->
                 <child>
                   <object class="AdwViewStackPage">

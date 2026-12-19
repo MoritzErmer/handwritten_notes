@@ -9,6 +9,8 @@ pub mod rendering;
 pub mod snapshot;
 pub mod stamps;
 pub mod strokecontent;
+pub mod textrecognition;
+pub mod textsearch;
 pub mod visual_debug;
 
 // Re-exports
@@ -21,6 +23,7 @@ pub use pages::DocPage;
 pub use pdflinks::{PdfLinkAction, PdfOutline, PdfOutlineItem};
 pub use snapshot::EngineSnapshot;
 pub use strokecontent::{LayeredStroke, StrokeContent};
+pub use textrecognition::{HandwritingRegion, HandwritingStroke, SearchHighlights, TypedText};
 
 // Imports
 use crate::Image;
@@ -220,6 +223,9 @@ pub struct Engine {
     #[cfg(feature = "ui")]
     #[serde(skip)]
     origin_indicator_rendernode: Option<gtk4::gsk::RenderNode>,
+    // Search hits highlighted on the canvas
+    #[serde(skip)]
+    search_highlights: SearchHighlights,
 }
 
 impl Default for Engine {
@@ -244,6 +250,7 @@ impl Default for Engine {
             origin_indicator_image: None,
             #[cfg(feature = "ui")]
             origin_indicator_rendernode: None,
+            search_highlights: SearchHighlights::default(),
         }
     }
 }
