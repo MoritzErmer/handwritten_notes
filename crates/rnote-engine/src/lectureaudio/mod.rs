@@ -103,3 +103,29 @@ pub fn format_ms(ms: u32) -> String {
         format!("{m}:{s:02}")
     }
 }
+
+#[cfg(all(test, feature = "ui"))]
+mod device_tests {
+    use super::{Recorder, RecordingPlayer};
+    use std::time::Duration;
+
+    /// Needs a microphone, run by hand: `cargo test -p rnote-engine --features ui -- --ignored microphone`.
+    #[test]
+    #[ignore]
+    fn microphone_records_and_plays() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("mic.wav");
+        let recorder = Recorder::start(&path).expect("opening microphone");
+        std::thread::sleep(Duration::from_millis(2500));
+        assert!(recorder.error().is_none(), "{:?}", recorder.error());
+        let ms = recorder.stop();
+        assert!(ms > 2000, "recorded only {ms} ms");
+        let mut player = RecordingPlayer::open(&path).unwrap();
+        assert!(player.duration_ms() > 2000);
+        player.seek(1000);
+        player.play().expect("opening audio output");
+        std::thread::sleep(Duration::from_millis(500));
+        assert!(player.position_ms() >= 1000, "{}", player.position_ms());
+        player.pause();
+    }
+}
