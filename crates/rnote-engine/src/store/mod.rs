@@ -96,6 +96,9 @@ pub struct StrokeStore {
     /// Needs to be updated with `update_with_key()` when strokes changed their geometry or position!
     #[serde(skip)]
     key_tree: KeyTree,
+    /// Set while a lecture is recorded, new strokes get stamped with its position.
+    #[serde(skip)]
+    pub(crate) audio_clock: Option<crate::lectureaudio::AudioClock>,
 }
 
 impl Default for StrokeStore {
@@ -114,6 +117,7 @@ impl Default for StrokeStore {
             key_tree: KeyTree::default(),
 
             chrono_counter: 0,
+            audio_clock: None,
         }
     }
 }
@@ -321,6 +325,11 @@ impl StrokeStore {
     ) -> StrokeKey {
         let bounds = stroke.bounds();
         let layer = layer.unwrap_or_else(|| stroke.extract_default_layer());
+        let audio = self
+            .audio_clock
+            .as_ref()
+            .filter(|_| stamps_audio(&stroke))
+            .map(|clock| clock.stamp());
 
         let key = Arc::make_mut(&mut self.stroke_components).insert(Arc::new(stroke));
         self.key_tree.insert_with_key(key, bounds);
@@ -331,7 +340,7 @@ impl StrokeStore {
             .insert(key, Arc::new(SelectionComponent::default()));
         Arc::make_mut(&mut self.chrono_components).insert(
             key,
-            Arc::new(ChronoComponent::new(self.chrono_counter, layer)),
+            Arc::new(ChronoComponent::new(self.chrono_counter, layer).with_audio(audio)),
         );
         self.render_components
             .insert(key, RenderComponent::default());
@@ -367,5 +376,14 @@ impl StrokeStore {
         self.key_tree.clear();
 
         widget_flags
+    }
+}
+
+/// Whether a stroke gets a lecture audio stamp. Imported pages and pictures do not, they are not written.
+fn stamps_audio(stroke: &Stroke) -> bool {
+    match stroke {
+        Stroke::BrushStroke(_) | Stroke::ShapeStroke(_) | Stroke::TextStroke(_) => true,
+        Stroke::VectorImage(image) => !image.pdf_page,
+        Stroke::BitmapImage(_) => false,
     }
 }

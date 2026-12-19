@@ -488,6 +488,8 @@ impl RnAppWindow {
                     canvas.draft_file_name()
                 )
             }
+            // Eine laufende Vorlesungsaufnahme sauber abschließen.
+            let _ = canvas.engine_mut().audio_recording_stop();
             let _ = canvas.engine_mut().set_active(false);
             canvas.engine_ref().engine_tasks_tx().send(EngineTask::Quit);
         }
@@ -522,6 +524,9 @@ impl RnAppWindow {
             self.sidebar()
                 .search_panel()
                 .doc_changed(canvas, widget_flags.store_modified);
+        }
+        if widget_flags.refresh_ui || widget_flags.store_modified {
+            self.sidebar().lecture_audio().doc_changed(canvas);
         }
         if widget_flags.view_modified {
             canvas.queue_allocate();

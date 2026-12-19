@@ -3,6 +3,7 @@ pub mod animation;
 pub mod config;
 pub mod export;
 pub mod import;
+pub mod lectureaudio;
 pub mod pages;
 pub mod pdflinks;
 pub mod rendering;
@@ -204,6 +205,14 @@ pub struct Engine {
     #[cfg(feature = "ui")]
     #[serde(skip)]
     audioplayer: Option<crate::AudioPlayer>,
+    /// The running lecture recording with the id of its [crate::lectureaudio::AudioRecording].
+    #[cfg(feature = "ui")]
+    #[serde(skip)]
+    lecture_recorder: Option<(u32, crate::lectureaudio::Recorder)>,
+    /// The opened lecture recording for playback.
+    #[cfg(feature = "ui")]
+    #[serde(skip)]
+    lecture_player: Option<(u32, crate::lectureaudio::RecordingPlayer)>,
     #[serde(skip)]
     pub animation: Animation,
     // the task sender. Must not be modified, only cloned.
@@ -241,6 +250,10 @@ impl Default for Engine {
 
             #[cfg(feature = "ui")]
             audioplayer: None,
+            #[cfg(feature = "ui")]
+            lecture_recorder: None,
+            #[cfg(feature = "ui")]
+            lecture_player: None,
             animation: Animation::default(),
             tasks_tx: EngineTaskSender(tasks_tx),
             tasks_rx: Some(EngineTaskReceiver(tasks_rx)),
@@ -355,6 +368,7 @@ impl Engine {
 
     /// Imports an engine snapshot. A save file should always be loaded with this method.
     pub fn load_snapshot(&mut self, snapshot: EngineSnapshot) -> WidgetFlags {
+        self.lecture_audio_reset();
         self.document = snapshot.document.extract_snapshot_data();
         self.camera = snapshot.camera.extract_snapshot_data();
         let mut widget_flags = self.store.import_from_snapshot(&snapshot)

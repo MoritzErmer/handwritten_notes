@@ -1,7 +1,9 @@
 // Imports
 use super::{StrokeKey, StrokeStore};
+use crate::lectureaudio::AudioStamp;
 use p2d::bounding_volume::Aabb;
 use rayon::slice::ParallelSliceMut;
+use rnote_compose::shapes::Shapeable;
 use serde::{Deserialize, Serialize};
 use std::cmp::Ordering;
 use std::sync::Arc;
@@ -60,6 +62,9 @@ pub struct ChronoComponent {
     t: u32,
     #[serde(rename = "layer")]
     pub layer: StrokeLayer,
+    /// Where in a lecture recording the stroke was written.
+    #[serde(rename = "audio", skip_serializing_if = "Option::is_none")]
+    pub audio: Option<AudioStamp>,
 }
 
 impl Default for ChronoComponent {
@@ -67,13 +72,23 @@ impl Default for ChronoComponent {
         Self {
             t: 0,
             layer: StrokeLayer::default(),
+            audio: None,
         }
     }
 }
 
 impl ChronoComponent {
     pub(crate) fn new(t: u32, layer: StrokeLayer) -> Self {
-        Self { t, layer }
+        Self {
+            t,
+            layer,
+            audio: None,
+        }
+    }
+
+    pub(crate) fn with_audio(mut self, audio: Option<AudioStamp>) -> Self {
+        self.audio = audio;
+        self
     }
 }
 
@@ -103,6 +118,22 @@ impl StrokeStore {
         let mut keys = self.key_tree.keys_in_bounds(bounds);
         self.sort_keys_chrono(&mut keys);
         keys
+    }
+
+    /// The lecture audio stamps of the strokes whose center lies inside the bounds.
+    pub(crate) fn audio_stamps_in_bounds(&self, bounds: Aabb) -> Vec<AudioStamp> {
+        self.key_tree
+            .keys_intersecting_bounds(bounds)
+            .into_iter()
+            .filter(|&key| {
+                !self.trash_components.get(key).is_some_and(|t| t.trashed)
+                    && self
+                        .stroke_components
+                        .get(key)
+                        .is_some_and(|stroke| bounds.contains_local_point(stroke.bounds().center()))
+            })
+            .filter_map(|key| self.chrono_components.get(key).and_then(|c| c.audio))
+            .collect()
     }
 
     pub(super) fn sort_keys_chrono(&self, keys: &mut [StrokeKey]) {

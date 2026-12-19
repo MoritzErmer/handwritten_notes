@@ -76,6 +76,7 @@ rayon = "1.12"
 regex = "1.13"
 rodio = { version = "0.22.2", default-features = false, features = [
     "playback",
+    "recording",
     "wav",
 ] }
 rough_piet = "0.15.0"
