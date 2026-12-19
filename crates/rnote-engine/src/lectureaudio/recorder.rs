@@ -24,6 +24,8 @@ pub struct Recorder {
     paused: Arc<AtomicBool>,
     stop: Arc<AtomicBool>,
     error: Arc<Mutex<Option<String>>>,
+    /// Peak level of the last ~100 ms as f32 bits, 0.0 to 1.0.
+    level: Arc<AtomicU32>,
     thread: Option<JoinHandle<()>>,
 }
 
@@ -51,16 +53,23 @@ impl Recorder {
         let paused = Arc::new(AtomicBool::new(false));
         let stop = Arc::new(AtomicBool::new(false));
         let error = Arc::new(Mutex::new(None));
+        let level = Arc::new(AtomicU32::new(0));
         let (started_tx, started_rx) = mpsc::channel::<Result<(), String>>();
 
         let thread = {
             let position_ms = Arc::clone(&position_ms);
             let paused = Arc::clone(&paused);
             let stop = Arc::clone(&stop);
-            let error = Arc::clone(&error);
+            let shared = Shared {
+                position_ms,
+                paused,
+                stop,
+                error: Arc::clone(&error),
+                level: Arc::clone(&level),
+            };
             std::thread::Builder::new()
                 .name("lecture-recorder".into())
-                .spawn(move || record_loop(writer, position_ms, paused, stop, error, started_tx))?
+                .spawn(move || record_loop(writer, shared, started_tx))?
         };
 
         match started_rx.recv_timeout(Duration::from_secs(10)) {
@@ -82,6 +91,7 @@ impl Recorder {
             paused,
             stop,
             error,
+            level,
             thread: Some(thread),
         })
     }
@@ -97,6 +107,11 @@ impl Recorder {
 
     pub(crate) fn position_handle(&self) -> Arc<AtomicU32> {
         Arc::clone(&self.position_ms)
+    }
+
+    /// The peak input level of the last ~100 ms, from 0.0 to 1.0. Also measured while paused.
+    pub fn level(&self) -> f32 {
+        f32::from_bits(self.level.load(Ordering::Relaxed))
     }
 
     pub fn is_paused(&self) -> bool {
@@ -134,14 +149,27 @@ impl Drop for Recorder {
     }
 }
 
-fn record_loop(
-    mut writer: AdpcmWavWriter<BufWriter<File>>,
+/// State shared between the recorder and its thread.
+struct Shared {
     position_ms: Arc<AtomicU32>,
     paused: Arc<AtomicBool>,
     stop: Arc<AtomicBool>,
     error: Arc<Mutex<Option<String>>>,
+    level: Arc<AtomicU32>,
+}
+
+fn record_loop(
+    mut writer: AdpcmWavWriter<BufWriter<File>>,
+    shared: Shared,
     started_tx: mpsc::Sender<Result<(), String>>,
 ) {
+    let Shared {
+        position_ms,
+        paused,
+        stop,
+        error,
+        level,
+    } = shared;
     let mic = MicrophoneBuilder::new()
         .default_device()
         .and_then(|b| b.default_config())
@@ -169,6 +197,10 @@ fn record_loop(
     let mut last_header_update = Instant::now();
     let mut write_error = None;
     let mut last_sample = Instant::now();
+    let mut peak = 0.0f32;
+    let mut peak_samples = 0usize;
+    let peak_window =
+        (mic.sample_rate().get() as usize * mic.channels().get() as usize / 10).max(1);
 
     while !stop.load(Ordering::Relaxed) {
         // Only take what is already there, so `next()` never blocks and stopping stays quick.
@@ -187,12 +219,19 @@ fn record_loop(
             let Some(sample) = mic.next() else {
                 break;
             };
+            #[allow(clippy::unnecessary_cast)]
+            let sample = sample as f32;
+            peak = peak.max(sample.abs());
+            peak_samples += 1;
+            if peak_samples >= peak_window {
+                level.store(peak.min(1.0).to_bits(), Ordering::Relaxed);
+                peak = 0.0;
+                peak_samples = 0;
+            }
             if is_paused {
                 continue;
             }
             let mut result = Ok(());
-            #[allow(clippy::unnecessary_cast)]
-            let sample = sample as f32;
             mixer.push(sample, |s| {
                 if result.is_ok() {
                     result = writer.write_sample(s);

@@ -136,6 +136,19 @@ impl StrokeStore {
             .collect()
     }
 
+    /// The stroke of the recording that was started last at or before `ms`.
+    pub(crate) fn audio_stroke_at(&self, recording: u32, ms: u32) -> Option<(StrokeKey, Aabb)> {
+        self.chrono_components
+            .iter()
+            .filter_map(|(key, chrono)| {
+                let audio = chrono.audio?;
+                (audio.recording == recording && audio.ms <= ms).then_some((key, audio.ms))
+            })
+            .filter(|(key, _)| !self.trash_components.get(*key).is_some_and(|t| t.trashed))
+            .max_by_key(|(_, ms)| *ms)
+            .and_then(|(key, _)| Some((key, self.stroke_components.get(key)?.bounds())))
+    }
+
     pub(super) fn sort_keys_chrono(&self, keys: &mut [StrokeKey]) {
         let chrono_components = &self.chrono_components;
         keys.par_sort_unstable_by(|&first, &second| {

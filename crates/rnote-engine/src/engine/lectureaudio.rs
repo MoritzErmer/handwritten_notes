@@ -58,6 +58,16 @@ impl Engine {
             .or_else(|| stamps.iter().filter(|s| known(s)).min().copied())
     }
 
+    /// The stroke that was written last up to the given point of a recording, for following the
+    /// notes during playback.
+    pub fn audio_stroke_at(
+        &self,
+        recording: u32,
+        ms: u32,
+    ) -> Option<(crate::store::StrokeKey, Aabb)> {
+        self.store.audio_stroke_at(recording, ms)
+    }
+
     /// Whether any stroke on the page was written while recording.
     pub fn audio_page_has_stamps(&self, page_bounds: Aabb) -> bool {
         self.audio_page_start(page_bounds, None).is_some()
@@ -161,6 +171,7 @@ mod ui {
                 recording: id,
                 position_ms: recorder.position_ms(),
                 paused: recorder.is_paused(),
+                level: recorder.level(),
                 error: recorder.error(),
             };
             self.set_recording_duration(id, status.position_ms);
@@ -284,6 +295,13 @@ mod tests {
         let second = engine.audio_page_start(page(800.0), Some(2)).unwrap();
         assert_eq!((second.recording, second.ms), (1, 65_000));
         assert!(engine.audio_page_start(page(1600.0), None).is_none());
+
+        // Following the notes during playback.
+        let (_, b) = engine.audio_stroke_at(1, 66_000).unwrap();
+        assert!((b.center()[1] - 910.0).abs() < 1.0);
+        let (_, b) = engine.audio_stroke_at(1, 80_000).unwrap();
+        assert!((b.center()[1] - 310.0).abs() < 1.0);
+        assert!(engine.audio_stroke_at(1, 4_000).is_none());
 
         // Removed recordings are ignored.
         let _ = engine.audio_recording_remove(1);
