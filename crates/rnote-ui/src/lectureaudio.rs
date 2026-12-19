@@ -567,11 +567,11 @@ impl RnLectureAudio {
         if canvas.engine_ref().audio_recordings().is_empty() {
             return;
         }
-        self.jump_to_page(&canvas, bounds);
+        self.jump_to_page(&canvas, bounds, true);
     }
 
     /// Springt in der Wiedergabe an den Anfang der Seite. Gibt zurück, ob die Seite Zeitstempel hat.
-    fn jump_to_page(&self, canvas: &RnCanvas, bounds: Aabb) -> bool {
+    fn jump_to_page(&self, canvas: &RnCanvas, bounds: Aabb, quiet: bool) -> bool {
         let current = canvas
             .engine_mut()
             .audio_player_status()
@@ -586,7 +586,7 @@ impl RnLectureAudio {
                 .audio_player_status()
                 .is_some_and(|s| s.playing);
             canvas.engine_mut().audio_player_pause();
-            if !self.open_player(canvas, stamp.recording) {
+            if !self.open_player_inner(canvas, stamp.recording, quiet) {
                 return false;
             }
             canvas.engine_mut().audio_player_seek(stamp.ms);
@@ -607,7 +607,7 @@ impl RnLectureAudio {
         let Some((_, bounds)) = self.current_page(&canvas) else {
             return;
         };
-        if !self.jump_to_page(&canvas, bounds) {
+        if !self.jump_to_page(&canvas, bounds, false) {
             self.toast_error("Auf dieser Seite wurde während keiner Aufnahme geschrieben.");
             return;
         }
@@ -687,6 +687,11 @@ impl RnLectureAudio {
     }
 
     fn open_player(&self, canvas: &RnCanvas, id: u32) -> bool {
+        self.open_player_inner(canvas, id, false)
+    }
+
+    /// `quiet`: keine Meldung zeigen, z. B. beim Mitspringen nach jedem Blättern.
+    fn open_player_inner(&self, canvas: &RnCanvas, id: u32, quiet: bool) -> bool {
         let rec = canvas
             .engine_ref()
             .audio_recordings()
@@ -697,12 +702,17 @@ impl RnLectureAudio {
             return false;
         };
         let Some(path) = resolve_recording_file(canvas, &rec) else {
+            if quiet {
+                return false;
+            }
             self.toast_error(&format!("Audiodatei nicht gefunden: {}", rec.file_name()));
             return false;
         };
         if let Err(e) = canvas.engine_mut().audio_player_open(id, &path) {
             error!("Opening recording failed: {e:?}");
-            self.toast_error("Audiodatei konnte nicht geöffnet werden.");
+            if !quiet {
+                self.toast_error("Audiodatei konnte nicht geöffnet werden.");
+            }
             return false;
         }
         self.select_in_dropdown(id);
@@ -903,6 +913,9 @@ impl RnLectureAudio {
                 dropdown.set_selected(keep.unwrap_or(0) as u32);
                 imp.updating_dropdown.set(false);
             }
+            if let Some(canvas) = self.active_canvas() {
+                self.update_page_label(&canvas);
+            }
         }
         let has = !ids.is_empty();
         if let Some(b) = imp.playback_box.borrow().as_ref() {
@@ -910,9 +923,6 @@ impl RnLectureAudio {
         }
         if let Some(l) = imp.empty_label.borrow().as_ref() {
             l.set_visible(!has);
-        }
-        if let Some(canvas) = self.active_canvas() {
-            self.update_page_label(&canvas);
         }
     }
 
