@@ -122,6 +122,8 @@
         <file compressed="true">icons/scalable/actions/selection-deselect-all-symbolic.svg</file>
         <file compressed="true">icons/scalable/actions/selection-duplicate-symbolic.svg</file>
         <file compressed="true">icons/scalable/actions/selection-straighten-symbolic.svg</file>
+        <file compressed="true">icons/scalable/actions/selection-recognize-text-symbolic.svg</file>
+        <file compressed="true">icons/scalable/actions/search-symbolic.svg</file>
         <file compressed="true">icons/scalable/actions/selection-save-stamp-symbolic.svg</file>
         <file compressed="true">icons/scalable/actions/stamp-usages-symbolic.svg</file>
         <file compressed="true">icons/scalable/actions/selection-invert-color-symbolic.svg</file>

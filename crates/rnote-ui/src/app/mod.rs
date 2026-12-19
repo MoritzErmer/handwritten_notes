@@ -112,6 +112,7 @@ mod imp {
             crate::RnCalculator::static_type();
             crate::RnDocPreview::static_type();
             crate::RnPageOverview::static_type();
+            crate::RnSearchPanel::static_type();
             RnAppMenu::static_type();
             RnMainHeader::static_type();
             RnPensSideBar::static_type();
