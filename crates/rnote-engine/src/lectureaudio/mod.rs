@@ -80,6 +80,8 @@ pub struct RecordingStatus {
     pub recording: u32,
     pub position_ms: u32,
     pub paused: bool,
+    /// Peak input level of the last ~100 ms, 0.0 to 1.0.
+    pub level: f32,
     /// Set when the recording stopped by itself, e.g. because the microphone was disconnected.
     pub error: Option<String>,
 }

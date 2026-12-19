@@ -576,3 +576,11 @@ lectureaudio .lecture-recording-label {
 .lecture-osd-dot.paused {
   opacity: 0.4;
 }
+
+.lecture-header-record {
+  color: @destructive_color;
+}
+
+levelbar.lecture-level block.filled {
+  background-color: @success_color;
+}

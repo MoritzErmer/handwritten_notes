@@ -7,14 +7,16 @@
 // Imports
 use crate::{RnAppWindow, RnCanvas};
 use gtk4::{
-    Adjustment, Align, Button, DropDown, Label, Orientation, PolicyType, Scale, ScrolledWindow,
-    StringList, Switch, Widget, gio, glib, glib::clone, prelude::*, subclass::prelude::*,
+    Adjustment, Align, Button, DropDown, Image, Label, LevelBar, Orientation, PolicyType, Scale,
+    ScrolledWindow, StringList, Switch, Widget, gio, glib, glib::clone, prelude::*,
+    subclass::prelude::*,
 };
-use p2d::bounding_volume::Aabb;
+use p2d::bounding_volume::{Aabb, BoundingVolume};
+use p2d::math::Vector2;
 use rnote_engine::lectureaudio::{AudioRecording, format_ms};
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tracing::error;
 
 /// Wie oft Zeit und Regler aktualisiert werden, solange etwas läuft.
@@ -23,6 +25,12 @@ const TICK: Duration = Duration::from_millis(250);
 const FOLLOW_DELAY: Duration = Duration::from_millis(350);
 /// Sprungweite der Vor- und Zurück-Knöpfe.
 const SKIP_MS: u32 = 10_000;
+/// Unter diesem Pegel gilt der Eingang als still.
+const SILENCE_LEVEL: f32 = 0.004;
+/// So lange darf es still sein, bevor gewarnt wird.
+const SILENCE_WARN_AFTER: Duration = Duration::from_secs(4);
+const NO_SOUND_TEXT: &str = "Es kommt kein Ton an. Ist das Mikrofon stummgeschaltet, ausgesteckt \
+     oder in den Windows-Einstellungen (Datenschutz › Mikrofon) für Desktop-Apps gesperrt?";
 
 fn icon_button(icon_name: &str, tooltip: &str) -> Button {
     let button = Button::from_icon_name(icon_name);
@@ -128,15 +136,26 @@ mod imp {
         pub(crate) time_label: RefCell<Option<Label>>,
         pub(crate) play_button: RefCell<Option<Button>>,
         pub(crate) follow_switch: RefCell<Option<Switch>>,
+        pub(crate) notes_follow_switch: RefCell<Option<Switch>>,
+        pub(crate) level_bar: RefCell<Option<LevelBar>>,
+
+        /// Aufnahme-Knöpfe oben in der Kopfleiste.
+        pub(crate) header_record: RefCell<Option<Button>>,
+        pub(crate) header_level: RefCell<Option<LevelBar>>,
+        pub(crate) header_label: RefCell<Option<Label>>,
+        pub(crate) header_warning: RefCell<Option<Image>>,
+        pub(crate) header_pause: RefCell<Option<Button>>,
+        pub(crate) header_stop: RefCell<Option<Button>>,
+        /// Seit wann der Eingang still ist, und ob dazu schon eine Meldung kam.
+        pub(crate) silent_since: Cell<Option<Instant>>,
+        pub(crate) silence_warned: Cell<bool>,
+        /// Der Strich, dem die Ansicht beim Abspielen zuletzt gefolgt ist.
+        pub(crate) followed_stroke: Cell<Option<rnote_engine::store::StrokeKey>>,
         pub(crate) page_label: RefCell<Option<Label>>,
 
         /// Kleine Anzeige unten links auf der Zeichenfläche.
         pub(crate) osd: RefCell<Option<gtk4::Box>>,
-        pub(crate) osd_dot: RefCell<Option<Label>>,
         pub(crate) osd_label: RefCell<Option<Label>>,
-        pub(crate) osd_pause: RefCell<Option<Button>>,
-        pub(crate) osd_stop: RefCell<Option<Button>>,
-        pub(crate) osd_play: RefCell<Option<Button>>,
 
         pub(crate) adjustment_handlers: RefCell<Vec<(Adjustment, glib::SignalHandlerId)>>,
         pub(crate) follow_timeout: RefCell<Option<glib::SourceId>>,
@@ -238,7 +257,13 @@ impl RnLectureAudio {
             self,
             move |_| audio.stop_recording()
         ));
+        let level_bar = LevelBar::for_interval(0.0, 1.0);
+        level_bar.set_size_request(60, -1);
+        level_bar.set_valign(Align::Center);
+        level_bar.set_tooltip_text(Some("Pegel: schlägt aus, wenn Ton ankommt"));
+        level_bar.set_visible(false);
         running.append(&record_label);
+        running.append(&level_bar);
         running.append(&pause_button);
         running.append(&stop_button);
         vbox.append(&running);
@@ -332,6 +357,22 @@ impl RnLectureAudio {
             "Kommst du auf eine Seite, springt der Ton an die Stelle, an der du dort zu schreiben angefangen hast.",
         ));
 
+        let notes_row = gtk4::Box::new(Orientation::Horizontal, 8);
+        let notes_label = Label::new(Some("Notizen laufen beim Abspielen mit"));
+        notes_label.set_xalign(0.0);
+        notes_label.set_hexpand(true);
+        notes_label.set_wrap(true);
+        let notes_follow_switch = Switch::new();
+        notes_follow_switch.set_active(true);
+        notes_follow_switch.set_valign(Align::Center);
+        notes_row.append(&notes_label);
+        notes_row.append(&notes_follow_switch);
+        playback.append(&notes_row);
+        playback.append(&hint(
+            "Die Ansicht folgt dem Strich, den du an der gerade gespielten Stelle geschrieben hast, \
+             auch wenn du im Ton vor- oder zurückspringst.",
+        ));
+
         let page_label = hint("");
         playback.append(&page_label);
 
@@ -387,26 +428,39 @@ impl RnLectureAudio {
         imp.time_label.replace(Some(time_label));
         imp.play_button.replace(Some(play));
         imp.follow_switch.replace(Some(follow_switch));
+        imp.notes_follow_switch.replace(Some(notes_follow_switch));
+        imp.level_bar.replace(Some(level_bar));
         imp.page_label.replace(Some(page_label));
     }
 
-    /// Die Anzeige auf der Zeichenfläche.
-    fn build_osd(&self, appwindow: &RnAppWindow) {
+    /// Aufnahme, Pegel, Pause und Stopp oben in der Kopfleiste.
+    fn build_header(&self, appwindow: &RnAppWindow) {
         let imp = self.imp();
-        let osd = gtk4::Box::new(Orientation::Horizontal, 6);
-        osd.set_halign(Align::Start);
-        osd.set_valign(Align::End);
-        osd.set_margin_start(18);
-        osd.set_margin_bottom(18);
-        osd.add_css_class("overlay_toolbar");
-        osd.add_css_class("lecture-osd");
+        let hbox = gtk4::Box::new(Orientation::Horizontal, 3);
+        hbox.set_valign(Align::Center);
 
-        let dot = Label::new(Some("●"));
-        dot.add_css_class("lecture-osd-dot");
+        let record = icon_button("media-record-symbolic", "Vorlesung aufnehmen");
+        record.add_css_class("flat");
+        record.add_css_class("lecture-header-record");
+        record.connect_clicked(clone!(
+            #[weak(rename_to=audio)]
+            self,
+            move |_| audio.start_recording()
+        ));
+        let warning = Image::from_icon_name("dialog-warning-symbolic");
+        warning.add_css_class("warning");
+        warning.set_tooltip_text(Some(NO_SOUND_TEXT));
+        warning.set_visible(false);
+        let level = LevelBar::for_interval(0.0, 1.0);
+        level.set_size_request(48, -1);
+        level.set_valign(Align::Center);
+        level.set_tooltip_text(Some("Pegel: schlägt aus, wenn Ton ankommt"));
+        level.add_css_class("lecture-level");
         let label = Label::new(None);
         label.add_css_class("numeric");
-        label.set_margin_start(4);
-        label.set_margin_end(4);
+        label.add_css_class("lecture-recording-label");
+        label.set_margin_start(2);
+        label.set_margin_end(2);
         let pause = icon_button("media-playback-pause-symbolic", "Aufnahme pausieren");
         pause.add_css_class("flat");
         pause.connect_clicked(clone!(
@@ -421,6 +475,52 @@ impl RnLectureAudio {
             self,
             move |_| audio.stop_recording()
         ));
+        hbox.append(&record);
+        hbox.append(&warning);
+        hbox.append(&level);
+        hbox.append(&label);
+        hbox.append(&pause);
+        hbox.append(&stop);
+        for w in [
+            level.upcast_ref::<Widget>(),
+            label.upcast_ref(),
+            pause.upcast_ref(),
+            stop.upcast_ref(),
+        ] {
+            w.set_visible(false);
+        }
+        appwindow.main_header().headerbar().pack_end(&hbox);
+
+        imp.header_record.replace(Some(record));
+        imp.header_level.replace(Some(level));
+        imp.header_label.replace(Some(label));
+        imp.header_warning.replace(Some(warning));
+        imp.header_pause.replace(Some(pause));
+        imp.header_stop.replace(Some(stop));
+    }
+
+    /// Kleine Anzeige unten links auf der Zeichenfläche, solange abgespielt wird.
+    fn build_osd(&self, appwindow: &RnAppWindow) {
+        let imp = self.imp();
+        let osd = gtk4::Box::new(Orientation::Horizontal, 6);
+        osd.set_halign(Align::Start);
+        osd.set_valign(Align::End);
+        osd.set_margin_start(18);
+        osd.set_margin_bottom(18);
+        osd.add_css_class("overlay_toolbar");
+        osd.add_css_class("lecture-osd");
+
+        let label = Label::new(None);
+        label.add_css_class("numeric");
+        label.set_margin_start(4);
+        label.set_margin_end(4);
+        let back = icon_button("media-seek-backward-symbolic", "10 Sekunden zurück");
+        back.add_css_class("flat");
+        back.connect_clicked(clone!(
+            #[weak(rename_to=audio)]
+            self,
+            move |_| audio.skip(false)
+        ));
         let play = icon_button("media-playback-pause-symbolic", "Wiedergabe anhalten");
         play.add_css_class("flat");
         play.connect_clicked(clone!(
@@ -428,24 +528,27 @@ impl RnLectureAudio {
             self,
             move |_| audio.toggle_play()
         ));
-        osd.append(&dot);
+        let forward = icon_button("media-seek-forward-symbolic", "10 Sekunden vor");
+        forward.add_css_class("flat");
+        forward.connect_clicked(clone!(
+            #[weak(rename_to=audio)]
+            self,
+            move |_| audio.skip(true)
+        ));
         osd.append(&label);
-        osd.append(&pause);
-        osd.append(&stop);
+        osd.append(&back);
         osd.append(&play);
+        osd.append(&forward);
         osd.set_visible(false);
         appwindow.overlays().add_toolbar_overlay(&osd);
 
         imp.osd.replace(Some(osd));
-        imp.osd_dot.replace(Some(dot));
         imp.osd_label.replace(Some(label));
-        imp.osd_pause.replace(Some(pause));
-        imp.osd_stop.replace(Some(stop));
-        imp.osd_play.replace(Some(play));
     }
 
     pub(crate) fn init(&self, appwindow: &RnAppWindow) {
         self.imp().appwindow.set(Some(appwindow));
+        self.build_header(appwindow);
         self.build_osd(appwindow);
         appwindow.overlays().connect_active_canvas_changed(clone!(
             #[weak(rename_to=audio)]
@@ -461,6 +564,14 @@ impl RnLectureAudio {
 
     fn active_canvas(&self) -> Option<RnCanvas> {
         self.appwindow()?.active_tab_canvas()
+    }
+
+    fn show_alert(&self, heading: &str, body: &str) {
+        use adw::prelude::{AdwDialogExt, AlertDialogExt};
+        let dialog = adw::AlertDialog::new(Some(heading), Some(body));
+        dialog.add_response("ok", "OK");
+        dialog.set_default_response(Some("ok"));
+        dialog.present(self.appwindow().as_ref());
     }
 
     fn toast_error(&self, text: &str) {
@@ -633,6 +744,8 @@ impl RnLectureAudio {
             return;
         }
         canvas.engine_mut().audio_player_pause();
+        self.imp().silent_since.set(None);
+        self.imp().silence_warned.set(false);
         let path = new_recording_path(&canvas);
         let result = canvas.engine_mut().audio_recording_start(path);
         match result {
@@ -644,7 +757,13 @@ impl RnLectureAudio {
             }
             Err(e) => {
                 error!("Starting recording failed: {e:?}");
-                self.toast_error(&format!("Aufnahme konnte nicht starten: {e}"));
+                self.show_alert(
+                    "Aufnahme konnte nicht starten",
+                    &format!(
+                        "{e}\n\nIst ein Mikrofon angeschlossen und in den Windows-Einstellungen \
+                         (Datenschutz › Mikrofon) für Desktop-Apps freigegeben?"
+                    ),
+                );
             }
         }
         self.refresh_recording_list();
@@ -803,6 +922,8 @@ impl RnLectureAudio {
             return;
         }
         canvas.engine_mut().audio_player_seek(ms);
+        self.imp().followed_stroke.set(None);
+        self.follow_notes(&canvas);
         self.refresh();
     }
 
@@ -822,6 +943,8 @@ impl RnLectureAudio {
             status.position_ms.saturating_sub(SKIP_MS)
         };
         canvas.engine_mut().audio_player_seek(ms);
+        self.imp().followed_stroke.set(None);
+        self.follow_notes(&canvas);
         self.refresh();
     }
 
@@ -947,6 +1070,59 @@ impl RnLectureAudio {
         }
     }
 
+    /// Führt die Ansicht zu dem Strich, der an der gespielten Stelle geschrieben wurde.
+    ///
+    /// Gescrollt wird nur, wenn ein neuer Strich an der Reihe ist und er nicht sichtbar ist. So
+    /// bleibt die Ansicht stehen, wenn man beim Zuhören selbst woanders hinschaut.
+    fn follow_notes(&self, canvas: &RnCanvas) {
+        let imp = self.imp();
+        let on = imp
+            .notes_follow_switch
+            .borrow()
+            .as_ref()
+            .is_some_and(|s| s.is_active());
+        if !on || self.recording_canvas().as_ref() == Some(canvas) {
+            return;
+        }
+        let Some(status) = canvas.engine_mut().audio_player_status() else {
+            return;
+        };
+        let Some((key, bounds)) = canvas
+            .engine_ref()
+            .audio_stroke_at(status.recording, status.position_ms)
+        else {
+            return;
+        };
+        if imp.followed_stroke.get() == Some(key) {
+            return;
+        }
+        imp.followed_stroke.set(Some(key));
+        let viewport = canvas.engine_ref().camera.viewport();
+        if viewport.contains(&bounds) {
+            return;
+        }
+        let extents = viewport.extents();
+        let shadow = rnote_engine::Document::SHADOW_WIDTH;
+        let x = if bounds.mins[0] >= viewport.mins[0] && bounds.maxs[0] <= viewport.maxs[0] {
+            viewport.mins[0]
+        } else {
+            bounds.center()[0] - extents[0] * 0.5
+        };
+        let y = bounds.center()[1] - extents[1] * 0.35;
+        let target = Vector2::new(x + shadow, y + shadow);
+        let widget_flags = canvas.engine_mut().scroll_to_doc_pos(target);
+        // Das eigene Scrollen soll nicht als Blättern zählen und den Ton zurückspringen lassen.
+        if let Some(source) = imp.follow_timeout.take() {
+            source.remove();
+        }
+        imp.last_page.set(self.current_page(canvas).map(|(i, _)| i));
+        if let Some(appwindow) = self.appwindow() {
+            appwindow.handle_widget_flags(widget_flags, canvas);
+        }
+        imp.last_page.set(self.current_page(canvas).map(|(i, _)| i));
+        self.update_page_label(canvas);
+    }
+
     /// Aktualisiert Knöpfe, Zeiten und Anzeige. Startet oder stoppt den Takt.
     fn refresh(&self) {
         let imp = self.imp();
@@ -960,7 +1136,10 @@ impl RnLectureAudio {
         if let Some(status) = &rec_status
             && let Some(err) = &status.error
         {
-            self.toast_error(&format!("Aufnahme abgebrochen: {err}"));
+            self.show_alert(
+                "Aufnahme abgebrochen",
+                &format!("{err}\n\nDas bisher Aufgenommene ist gespeichert."),
+            );
             imp.recording_canvas.set(None);
             if let (Some(appwindow), Some(canvas)) = (self.appwindow(), rec_canvas.as_ref()) {
                 let flags = rnote_engine::WidgetFlags {
@@ -994,7 +1173,7 @@ impl RnLectureAudio {
             }
         });
         let paused = rec_status.as_ref().is_some_and(|s| s.paused);
-        for button in [imp.pause_button.borrow(), imp.osd_pause.borrow()]
+        for button in [imp.pause_button.borrow(), imp.header_pause.borrow()]
             .iter()
             .filter_map(|b| b.as_ref())
         {
@@ -1009,9 +1188,78 @@ impl RnLectureAudio {
                 "Aufnahme pausieren"
             }));
         }
+        // Stille erkennen: Pegel bleibt unten, obwohl aufgenommen wird.
+        let level = rec_status.as_ref().map(|s| s.level).unwrap_or(0.0);
+        let silent_now = rec_status.as_ref().is_some_and(|s| !s.paused) && level < SILENCE_LEVEL;
+        if silent_now {
+            if imp.silent_since.get().is_none() {
+                imp.silent_since.set(Some(Instant::now()));
+            }
+        } else {
+            imp.silent_since.set(None);
+            if level >= SILENCE_LEVEL {
+                imp.silence_warned.set(false);
+            }
+        }
+        let no_sound = imp
+            .silent_since
+            .get()
+            .is_some_and(|t| t.elapsed() >= SILENCE_WARN_AFTER);
+        if no_sound && !imp.silence_warned.get() {
+            imp.silence_warned.set(true);
+            self.toast_error(NO_SOUND_TEXT);
+        }
+        let rec_text = if no_sound {
+            rec_status
+                .as_ref()
+                .map(|s| format!("Kein Ton! · {}", format_ms(s.position_ms)))
+        } else {
+            rec_text
+        };
+
         if let Some(l) = imp.record_label.borrow().as_ref() {
             l.set_visible(recording_here);
             l.set_text(rec_text.as_deref().unwrap_or(""));
+        }
+        // Pegel etwas anheben, damit auch leise Sprache sichtbar ausschlägt.
+        let shown_level = (level.sqrt() * 1.2).min(1.0) as f64;
+        for bar in [imp.level_bar.borrow(), imp.header_level.borrow()]
+            .iter()
+            .filter_map(|b| b.as_ref())
+        {
+            bar.set_visible(rec_status.is_some());
+            bar.set_value(if rec_status.as_ref().is_some_and(|s| s.paused) {
+                0.0
+            } else {
+                shown_level
+            });
+        }
+
+        // Kopfleiste
+        if let Some(b) = imp.header_record.borrow().as_ref() {
+            b.set_visible(rec_status.is_none());
+            b.set_sensitive(active.is_some());
+        }
+        if let Some(w) = imp.header_warning.borrow().as_ref() {
+            w.set_visible(no_sound);
+        }
+        if let Some(l) = imp.header_label.borrow().as_ref() {
+            l.set_visible(rec_status.is_some());
+            l.set_text(
+                &rec_status
+                    .as_ref()
+                    .map(|s| {
+                        let t = format_ms(s.position_ms);
+                        if s.paused { format!("Pause · {t}") } else { t }
+                    })
+                    .unwrap_or_default(),
+            );
+        }
+        for b in [imp.header_pause.borrow(), imp.header_stop.borrow()]
+            .iter()
+            .filter_map(|b| b.as_ref())
+        {
+            b.set_visible(rec_status.is_some());
         }
         for b in [imp.pause_button.borrow(), imp.stop_button.borrow()]
             .iter()
@@ -1059,33 +1307,15 @@ impl RnLectureAudio {
             b.set_tooltip_text(Some(if playing { "Anhalten" } else { "Abspielen" }));
         }
 
-        // Anzeige auf der Zeichenfläche
-        let osd_visible = rec_status.is_some() || playing;
+        // Anzeige auf der Zeichenfläche, solange abgespielt wird
         if let Some(osd) = imp.osd.borrow().as_ref() {
-            osd.set_visible(osd_visible);
-        }
-        if let Some(dot) = imp.osd_dot.borrow().as_ref() {
-            dot.set_visible(rec_status.is_some());
-            if paused {
-                dot.add_css_class("paused");
-            } else {
-                dot.remove_css_class("paused");
-            }
+            osd.set_visible(playing);
         }
         if let Some(l) = imp.osd_label.borrow().as_ref() {
-            match &rec_status {
-                Some(s) => l.set_text(&format_ms(s.position_ms)),
-                None => l.set_text(&format!("▶ {} / {}", format_ms(pos), format_ms(dur))),
-            }
+            l.set_text(&format!("▶ {} / {}", format_ms(pos), format_ms(dur)));
         }
-        for b in [imp.osd_pause.borrow(), imp.osd_stop.borrow()]
-            .iter()
-            .filter_map(|b| b.as_ref())
-        {
-            b.set_visible(rec_status.is_some());
-        }
-        if let Some(b) = imp.osd_play.borrow().as_ref() {
-            b.set_visible(rec_status.is_none() && playing);
+        if playing && let Some(canvas) = active.as_ref() {
+            self.follow_notes(canvas);
         }
 
         // Takt nur, solange etwas läuft.
