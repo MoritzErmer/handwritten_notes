@@ -95,6 +95,17 @@
                     </property>
                   </object>
                 </child>
+                <!-- lecture audio page -->
+                <child>
+                  <object class="AdwViewStackPage">
+                    <property name="name">lectureaudio_page</property>
+                    <property name="title">Audio</property>
+                    <property name="icon-name">audio-input-microphone-symbolic</property>
+                    <property name="child">
+                      <object class="RnLectureAudio" id="lecture_audio"></object>
+                    </property>
+                  </object>
+                </child>
                 <!-- calculator page -->
                 <child>
                   <object class="AdwViewStackPage">

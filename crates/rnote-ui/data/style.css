@@ -552,3 +552,27 @@ pageoverview .page-action {
   min-width: 34px;
   min-height: 34px;
 }
+
+/* Vorlesung aufnehmen */
+lectureaudio .lecture-record {
+  min-height: 40px;
+  font-weight: bold;
+}
+
+lectureaudio .lecture-recording-label {
+  color: @destructive_color;
+  font-weight: bold;
+}
+
+.lecture-osd {
+  padding: 4px 8px;
+}
+
+.lecture-osd-dot {
+  color: @destructive_color;
+  font-size: 1.2em;
+}
+
+.lecture-osd-dot.paused {
+  opacity: 0.4;
+}

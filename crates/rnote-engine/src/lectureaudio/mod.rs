@@ -103,4 +103,3 @@ pub fn format_ms(ms: u32) -> String {
         format!("{m}:{s:02}")
     }
 }
-

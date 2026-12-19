@@ -7,8 +7,8 @@ use rodio::Source;
 use rodio::source::SeekError;
 use std::fs::File;
 use std::io::BufReader;
-use std::sync::Arc;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 
 /// Plays one recording. While paused no output stream is kept open, only the position.
@@ -94,8 +94,8 @@ impl RecordingPlayer {
         if self.duration_ms > 0 && self.paused_ms + 200 >= self.duration_ms {
             self.paused_ms = 0;
         }
-        let mut sink = rodio::DeviceSinkBuilder::open_default_sink()
-            .context("opening audio output failed")?;
+        let mut sink =
+            rodio::DeviceSinkBuilder::open_default_sink().context("opening audio output failed")?;
         sink.log_on_drop(false);
         let player = rodio::Player::connect_new(sink.mixer());
         player.append(open_decoder(&self.path)?);

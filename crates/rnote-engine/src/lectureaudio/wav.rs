@@ -18,11 +18,10 @@ const HEADER_LEN: u64 = 60;
 
 const STEP_TABLE: [i32; 89] = [
     7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60, 66,
-    73, 80, 88, 97, 107, 118, 130, 143, 157, 173, 190, 209, 230, 253, 279, 307, 337, 371, 408,
-    449, 494, 544, 598, 658, 724, 796, 876, 963, 1060, 1166, 1282, 1411, 1552, 1707, 1878, 2066,
-    2272, 2499, 2749, 3024, 3327, 3660, 4026, 4428, 4871, 5358, 5894, 6484, 7132, 7845, 8630,
-    9493, 10442, 11487, 12635, 13899, 15289, 16818, 18500, 20350, 22385, 24623, 27086, 29794,
-    32767,
+    73, 80, 88, 97, 107, 118, 130, 143, 157, 173, 190, 209, 230, 253, 279, 307, 337, 371, 408, 449,
+    494, 544, 598, 658, 724, 796, 876, 963, 1060, 1166, 1282, 1411, 1552, 1707, 1878, 2066, 2272,
+    2499, 2749, 3024, 3327, 3660, 4026, 4428, 4871, 5358, 5894, 6484, 7132, 7845, 8630, 9493,
+    10442, 11487, 12635, 13899, 15289, 16818, 18500, 20350, 22385, 24623, 27086, 29794, 32767,
 ];
 const INDEX_TABLE: [i32; 8] = [-1, -1, -1, -1, 2, 4, 6, 8];
 
@@ -425,7 +424,9 @@ impl Downmixer {
 }
 
 fn to_i16(x: f64) -> i16 {
-    (x * i16::MAX as f64).round().clamp(i16::MIN as f64, i16::MAX as f64) as i16
+    (x * i16::MAX as f64)
+        .round()
+        .clamp(i16::MIN as f64, i16::MAX as f64) as i16
 }
 
 #[cfg(test)]
@@ -479,7 +480,11 @@ mod tests {
         for target in [0u64, 1, 504, 505, 1000, 32_000, n as u64 - 1] {
             reader.seek_sample(target).unwrap();
             assert_eq!(reader.position(), target);
-            assert_eq!(reader.next_sample(), Some(decoded[target as usize]), "{target}");
+            assert_eq!(
+                reader.next_sample(),
+                Some(decoded[target as usize]),
+                "{target}"
+            );
         }
         reader.seek_sample(n as u64).unwrap();
         assert_eq!(reader.next_sample(), None);
@@ -493,7 +498,10 @@ mod tests {
         bytes.extend_from_slice(&[0x11; BLOCK_ALIGN + 100]);
         let reader = AdpcmWavReader::new(Cursor::new(bytes)).unwrap();
         let full_blocks = (n / SAMPLES_PER_BLOCK) as u64;
-        assert_eq!(reader.total_samples(), full_blocks * SAMPLES_PER_BLOCK as u64);
+        assert_eq!(
+            reader.total_samples(),
+            full_blocks * SAMPLES_PER_BLOCK as u64
+        );
     }
 
     #[test]

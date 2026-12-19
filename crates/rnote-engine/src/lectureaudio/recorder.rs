@@ -60,9 +60,7 @@ impl Recorder {
             let error = Arc::clone(&error);
             std::thread::Builder::new()
                 .name("lecture-recorder".into())
-                .spawn(move || {
-                    record_loop(writer, position_ms, paused, stop, error, started_tx)
-                })?
+                .spawn(move || record_loop(writer, position_ms, paused, stop, error, started_tx))?
         };
 
         match started_rx.recv_timeout(Duration::from_secs(10)) {

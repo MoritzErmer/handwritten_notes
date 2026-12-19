@@ -317,6 +317,11 @@ impl RnOverlays {
         self.update_split_visibility(appwindow);
     }
 
+    /// Legt ein Widget über die Zeichenfläche, wie die Werkzeugleisten.
+    pub(crate) fn add_toolbar_overlay(&self, widget: &impl IsA<gtk4::Widget>) {
+        self.imp().toolbar_overlay.add_overlay(widget);
+    }
+
     pub(crate) fn sidebar_box(&self) -> gtk4::Box {
         self.imp().sidebar_box.get()
     }

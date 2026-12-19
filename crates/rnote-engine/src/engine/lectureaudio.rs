@@ -17,7 +17,11 @@ impl Engine {
         let mut widget_flags = WidgetFlags::default();
         #[cfg(feature = "ui")]
         {
-            if self.lecture_recorder.as_ref().is_some_and(|(r, _)| *r == id) {
+            if self
+                .lecture_recorder
+                .as_ref()
+                .is_some_and(|(r, _)| *r == id)
+            {
                 widget_flags |= self.audio_recording_stop();
             }
             if self.lecture_player.as_ref().is_some_and(|(r, _)| *r == id) {

@@ -2,8 +2,8 @@
 use super::{StrokeKey, StrokeStore};
 use crate::lectureaudio::AudioStamp;
 use p2d::bounding_volume::Aabb;
-use rnote_compose::shapes::Shapeable;
 use rayon::slice::ParallelSliceMut;
+use rnote_compose::shapes::Shapeable;
 use serde::{Deserialize, Serialize};
 use std::cmp::Ordering;
 use std::sync::Arc;
@@ -127,9 +127,10 @@ impl StrokeStore {
             .into_iter()
             .filter(|&key| {
                 !self.trash_components.get(key).is_some_and(|t| t.trashed)
-                    && self.stroke_components.get(key).is_some_and(|stroke| {
-                        bounds.contains_local_point(stroke.bounds().center())
-                    })
+                    && self
+                        .stroke_components
+                        .get(key)
+                        .is_some_and(|stroke| bounds.contains_local_point(stroke.bounds().center()))
             })
             .filter_map(|key| self.chrono_components.get(key).and_then(|c| c.audio))
             .collect()
