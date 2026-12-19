@@ -95,7 +95,7 @@ impl AdpcmState {
         out.extend_from_slice(&samples[0].to_le_bytes());
         out.push(self.index as u8);
         out.push(0);
-        for pair in samples[1..].chunks_exact(2) {
+        for pair in samples[1..].as_chunks::<2>().0 {
             let low = self.encode(pair[0]);
             let high = self.encode(pair[1]);
             out.push(low | (high << 4));

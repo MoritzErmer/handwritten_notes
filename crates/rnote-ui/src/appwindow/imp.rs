@@ -152,7 +152,7 @@ impl ObjectImpl for RnAppWindow {
         #[cfg(target_os = "windows")]
         {
             let css = CssProvider::new();
-            css.load_from_string(&include_str!("../../data/style-win.css"));
+            css.load_from_string(include_str!("../../data/style-win.css"));
             let display = gdk::Display::default().unwrap();
             gtk4::style_context_add_provider_for_display(
                 &display,
