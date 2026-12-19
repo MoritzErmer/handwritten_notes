@@ -2,9 +2,8 @@
 
 name: Generate Dist Archive
 
+# Only started by hand (see CLAUDE.md).
 "on":
-  release:
-    types: [published]
   workflow_dispatch:
 
 jobs:

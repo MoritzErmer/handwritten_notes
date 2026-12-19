@@ -961,13 +961,31 @@ impl RnAppWindow {
                 let wrapper = self
                     .active_tab_wrapper()
                     .ok_or_else(|| anyhow::anyhow!("No active tab to import into"))?;
+                // A document without a file is named after the imported PDF, with the rename dialog open.
+                let name_after_pdf = wrapper.canvas().output_file().is_none();
                 let file_imported = dialogs::import::dialog_import_pdf_w_prefs(
                     self,
                     &wrapper.canvas(),
-                    input_file,
+                    input_file.clone(),
                     target_pos,
                 )
                 .await?;
+                if file_imported && name_after_pdf {
+                    glib::spawn_future_local(clone!(
+                        #[weak(rename_to = appwindow)]
+                        self,
+                        #[weak]
+                        wrapper,
+                        async move {
+                            dialogs::namedoc::dialog_name_doc_after_pdf_import(
+                                &appwindow,
+                                &wrapper.canvas(),
+                                &input_file,
+                            )
+                            .await;
+                        }
+                    ));
+                }
                 if file_imported { Some(wrapper) } else { None }
             }
             FileType::PlaintextFile => {
