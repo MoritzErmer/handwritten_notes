@@ -58,6 +58,18 @@ unicode-segmentation = { workspace = true }
 url = { workspace = true }
 uuid = { workspace = true }
 
+# Handwriting recognition of Windows (Windows Ink)
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = [
+    "Foundation",
+    "Foundation_Collections",
+    "Foundation_Numerics",
+    "UI_Input_Inking",
+] }
+windows-collections = "0.3"
+windows-core = "0.62"
+windows-numerics = "0.3"
+
 [build-dependencies]
 anyhow = { workspace = true }
 glib-build-tools = { workspace = true }

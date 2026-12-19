@@ -38,6 +38,8 @@ pub(crate) mod stamps;
 pub(crate) mod strokecontentpaintable;
 pub(crate) mod strokecontentpreview;
 pub(crate) mod strokewidthpicker;
+pub(crate) mod textrecognition;
+pub(crate) mod touchkeyboard;
 pub(crate) mod unitentry;
 pub(crate) mod updater;
 pub(crate) mod utils;
@@ -68,6 +70,7 @@ pub(crate) use sidebar::RnSidebar;
 pub(crate) use strokecontentpaintable::StrokeContentPaintable;
 pub(crate) use strokecontentpreview::RnStrokeContentPreview;
 pub(crate) use strokewidthpicker::RnStrokeWidthPicker;
+pub(crate) use textrecognition::RnSearchPanel;
 pub(crate) use unitentry::RnUnitEntry;
 pub(crate) use workspacebrowser::RnWorkspaceBrowser;
 

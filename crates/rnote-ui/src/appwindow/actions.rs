@@ -104,6 +104,11 @@ impl RnAppWindow {
         self.add_action(&action_selection_duplicate);
         let action_selection_straighten = gio::SimpleAction::new("selection-straighten", None);
         self.add_action(&action_selection_straighten);
+        let action_selection_recognize_text =
+            gio::SimpleAction::new("selection-recognize-text", None);
+        self.add_action(&action_selection_recognize_text);
+        let action_search_doc = gio::SimpleAction::new("search-doc", None);
+        self.add_action(&action_search_doc);
         let action_selection_save_stamp = gio::SimpleAction::new("selection-save-stamp", None);
         self.add_action(&action_selection_save_stamp);
         let action_selection_invert_color = gio::SimpleAction::new("selection-invert-color", None);
@@ -583,6 +588,29 @@ impl RnAppWindow {
                 appwindow
                     .overlays()
                     .dispatch_toast_text(&text, crate::overlays::TEXT_TOAST_TIMEOUT_DEFAULT);
+            }
+        ));
+
+        // save the selected handwriting as stamp
+        action_selection_recognize_text.connect_activate(clone!(
+            #[weak(rename_to=appwindow)]
+            self,
+            move |_, _| {
+                crate::textrecognition::recognize_selection(&appwindow);
+            }
+        ));
+
+        // open the search in the sidebar
+        action_search_doc.connect_activate(clone!(
+            #[weak(rename_to=appwindow)]
+            self,
+            move |_, _| {
+                appwindow.split_view().set_show_sidebar(true);
+                appwindow
+                    .sidebar()
+                    .sidebar_stack()
+                    .set_visible_child_name("search_page");
+                appwindow.sidebar().search_panel().focus_entry();
             }
         ));
 
@@ -1362,6 +1390,7 @@ impl RnAppWindow {
         app.set_accels_for_action("win.append-pdfs", &["<Ctrl><Shift>p"]);
         app.set_accels_for_action("win.quick-export-pdf", &["<Ctrl>e"]);
         app.set_accels_for_action("win.go-to-page", &["<Ctrl>g"]);
+        app.set_accels_for_action("win.search-doc", &["<Ctrl>f"]);
         app.set_accels_for_action("win.next-page", &["<Alt>Page_Down"]);
         app.set_accels_for_action("win.prev-page", &["<Alt>Page_Up"]);
         app.set_accels_for_action("win.first-page", &["<Alt>Home"]);

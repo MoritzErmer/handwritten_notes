@@ -3985,6 +3985,10 @@ dependencies = [
  "unicode-segmentation",
  "url",
  "uuid",
+ "windows",
+ "windows-collections",
+ "windows-core",
+ "windows-numerics",
  "winresource",
 ]
 

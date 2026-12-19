@@ -97,6 +97,13 @@ impl StrokeStore {
             .collect::<Vec<StrokeKey>>()
     }
 
+    /// Whether the stroke is drawn in the highlighter layer.
+    pub(crate) fn is_highlighter(&self, key: StrokeKey) -> bool {
+        self.chrono_components
+            .get(key)
+            .is_some_and(|chrono_comp| chrono_comp.layer == StrokeLayer::Highlighter)
+    }
+
     /// Stroke keys intersecting the given bounds, in the order that they should be rendered.
     /// partitioned into layers that need special handling during rendering.
     ///

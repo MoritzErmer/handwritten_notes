@@ -113,6 +113,7 @@ mod imp {
             crate::RnDocPreview::static_type();
             crate::RnPageOverview::static_type();
             crate::RnLectureAudio::static_type();
+            crate::RnSearchPanel::static_type();
             RnAppMenu::static_type();
             RnMainHeader::static_type();
             RnPensSideBar::static_type();

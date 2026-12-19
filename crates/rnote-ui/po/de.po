@@ -3807,3 +3807,86 @@ msgstr "Alle"
 
 msgid "Page {}"
 msgstr "Seite {}"
+
+msgid "Search"
+msgstr "Suchen"
+
+msgid "Search handwriting and text"
+msgstr "Handschrift und Text durchsuchen"
+
+msgid "Previous Match"
+msgstr "Vorheriger Treffer"
+
+msgid "Next Match"
+msgstr "Nächster Treffer"
+
+msgid "Handwriting"
+msgstr "Handschrift"
+
+msgid "Typed Text"
+msgstr "Getippter Text"
+
+msgid "No matches"
+msgstr "Keine Treffer"
+
+msgid "One match"
+msgstr "Ein Treffer"
+
+msgid "{} matches"
+msgstr "{} Treffer"
+
+msgid "Showing the first {}"
+msgstr "Die ersten {} werden gezeigt"
+
+msgid "Reading handwriting… page {} of {}"
+msgstr "Handschrift wird gelesen … Seite {} von {}"
+
+msgid "Handwriting recognition is only available on Windows. Only typed text is searched."
+msgstr "Handschrifterkennung gibt es nur unter Windows. Durchsucht wird nur getippter Text."
+
+msgid "No handwriting recognition is installed. In Windows go to Settings > Time & Language > Language & Region, open the options of your language and install \"Handwriting\". Then restart Rnote."
+msgstr "Es ist keine Handschrifterkennung installiert. In Windows unter Einstellungen > Zeit und Sprache > Sprache und Region bei deiner Sprache die Sprachoptionen öffnen und „Handschrift“ installieren. Danach Rnote neu starten."
+
+msgid "Searches the handwriting and the typed text of the open document."
+msgstr "Durchsucht die Handschrift und den getippten Text des offenen Dokuments."
+
+msgid "Handwriting recognition is only available on Windows"
+msgstr "Handschrifterkennung gibt es nur unter Windows"
+
+msgid "Select the handwriting to recognize first"
+msgstr "Zuerst die Handschrift auswählen, die erkannt werden soll"
+
+msgid "Recognizing the handwriting failed"
+msgstr "Die Handschrift konnte nicht erkannt werden"
+
+msgid "No text was recognized in the selection"
+msgstr "In der Auswahl wurde kein Text erkannt"
+
+msgid "Recognized Text"
+msgstr "Erkannter Text"
+
+msgid "Check the text and correct it if needed. Replacing can be undone."
+msgstr "Text prüfen und bei Bedarf korrigieren. Das Ersetzen lässt sich rückgängig machen."
+
+msgid "Copy"
+msgstr "Kopieren"
+
+msgid "Replace with Text"
+msgstr "Durch Text ersetzen"
+
+msgid "Text copied"
+msgstr "Text kopiert"
+
+msgid "Recognize Text: Turn the Selected Handwriting into Typed Text"
+msgstr "Text erkennen: die ausgewählte Handschrift in getippten Text umwandeln"
+msgid "Name the Document"
+msgstr "Datei benennen"
+
+msgid "The document is saved in the folder “{}”."
+msgstr "Die Datei wird im Ordner „{}“ gespeichert."
+
+msgid "Keep PDF Name"
+msgstr "Name der PDF behalten"
+
+msgid "Saved as “{}”"
+msgstr "Gespeichert als „{}“"

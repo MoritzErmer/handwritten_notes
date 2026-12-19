@@ -23,4 +23,9 @@ wie Claude Code:
   `[skip ci]` baut der Pi nicht, deshalb `[skip ci]` nur für reine Doku-Änderungen verwenden.
 - Dieses Repo baut noch nicht auf dem Pi. Braucht es Builds oder Releases, bekommt es einen eigenen
   Timer auf dem Pi nach dem Muster von `release/pi/setup.sh`, keinen automatisch startenden Workflow.
-- Noch automatisch ausgelöste Workflows, beim nächsten Anfassen auf `workflow_dispatch` umstellen: `build_win_installer.yml` (push), `check_translations.yml` (push), `ci.yml` (push, pull_request), `dist.yml` (release), `nightly.yml` (schedule), `test_report.yml` (workflow_run).
+- Alle Workflows unter `.github/workflows/` starten seit 18.12.2026 nur noch mit `workflow_dispatch`.
+- Der Windows-Installer dieses Repos braucht MSYS2 (GTK für Windows) und lässt sich deshalb nicht auf dem
+  Pi bauen. Gebaut und veröffentlicht wird auf Moritz' Windows-Laptop in der MSYS2-UCRT64-Shell mit
+  `scripts/local-release.sh` (ohne Option: nur bauen, `--publish`: bauen und Release von `main`
+  veröffentlichen; Voraussetzungen stehen oben im Skript). Ablauf: PR-Branch lokal bauen, mergen,
+  dann auf `main` `scripts/local-release.sh --publish-only` (oder `--publish`).
