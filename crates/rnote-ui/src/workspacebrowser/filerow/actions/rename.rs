@@ -106,9 +106,11 @@ fn create_entry(current_path: impl AsRef<Path>) -> Entry {
         .map(|current_file_name| current_file_name.to_string_lossy().to_string())
         .unwrap_or_else(|| String::from(""));
 
-    Entry::builder()
+    let entry = Entry::builder()
         .text(glib::GString::from(entry_text))
-        .build()
+        .build();
+    crate::touchkeyboard::show_on_touch(&entry);
+    entry
 }
 
 fn entry_text_select_stem(entry: &Entry) {

@@ -3879,3 +3879,14 @@ msgstr "Text kopiert"
 
 msgid "Recognize Text: Turn the Selected Handwriting into Typed Text"
 msgstr "Text erkennen: die ausgewählte Handschrift in getippten Text umwandeln"
+msgid "Name the Document"
+msgstr "Datei benennen"
+
+msgid "The document is saved in the folder “{}”."
+msgstr "Die Datei wird im Ordner „{}“ gespeichert."
+
+msgid "Keep PDF Name"
+msgstr "Name der PDF behalten"
+
+msgid "Saved as “{}”"
+msgstr "Gespeichert als „{}“"
