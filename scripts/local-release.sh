@@ -8,6 +8,9 @@
 # `just prerequisites-win` (installiert GTK, Rust u. a.), Inno Setup 6 (`winget install -e --id JRSoftware.InnoSetup`)
 # und die GitHub-CLI `gh`, angemeldet (`gh auth login`).
 #
+# Aus PowerShell starten (aus Git Bash fehlen Windows-Variablen wie COMSPEC), z. B.
+#   C:\msys64\msys2_shell.cmd -ucrt64 -defterm -no-start -here -c "scripts/local-release.sh"
+#
 # Aufruf im Repo-Ordner:
 #   scripts/local-release.sh                 nur bauen (prüft, dass der aktuelle Stand baut)
 #   scripts/local-release.sh --publish       bauen und als Release veröffentlichen (nur auf main)
@@ -23,7 +26,7 @@ case "${1:-}" in
     *) echo "Unbekannte Option: $1" >&2; exit 2 ;;
 esac
 
-export PATH="/c/Users/$(whoami)/.cargo/bin:/c/Program Files (x86)/Inno Setup 6:/c/Program Files/GitHub CLI:$PATH"
+export PATH="/c/Users/$(whoami)/.cargo/bin:/c/Program Files (x86)/Inno Setup 6:/c/Users/$(whoami)/AppData/Local/Programs/Inno Setup 6:/c/Program Files/GitHub CLI:$PATH"
 cd "$(git rev-parse --show-toplevel)"
 
 for tool in just meson cargo iscc gh; do
