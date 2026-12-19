@@ -1,7 +1,4 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" height="16px" viewBox="0 0 16 16" width="16px">
-    <g fill="none" stroke="#222222" stroke-linecap="round" stroke-width="1.5">
-        <circle cx="6.5" cy="6.5" r="4.5"/>
-        <path d="m 10 10 l 4.5 4.5"/>
-    </g>
+    <path fill="#222222" fill-rule="evenodd" d="m 6.5 1 a 5.5 5.5 0 1 0 0 11 a 5.5 5.5 0 1 0 0 -11 z m 0 1.75 a 3.75 3.75 0 1 1 0 7.5 a 3.75 3.75 0 1 1 0 -7.5 z m 3.4 8.35 l 1.2 -1.2 l 4 4 c 0.33 0.33 0.33 0.87 0 1.2 c -0.33 0.33 -0.87 0.33 -1.2 0 z"/>
 </svg>
